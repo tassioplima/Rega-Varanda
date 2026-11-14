@@ -177,7 +177,8 @@ object BackupManager {
         identifiedSpecies = stringOrNull("identifiedSpecies"),
         aiWateringIntervalDays = intOrNull("aiWateringIntervalDays"),
         soilMoistureLevel = intOrNull("soilMoistureLevel"),
-        soilMoistureReadingAt = longOrNull("soilMoistureReadingAt")
+        soilMoistureReadingAt = longOrNull("soilMoistureReadingAt"),
+        isOutdoor = optBoolean("isOutdoor", false)
     )
 
     private fun JSONObject.toPlantPhotoEntity(newPlantId: Long, filePath: String) = PlantPhotoEntity(
@@ -219,6 +220,7 @@ object BackupManager {
         put("aiWateringIntervalDays", aiWateringIntervalDays ?: JSONObject.NULL)
         put("soilMoistureLevel", soilMoistureLevel ?: JSONObject.NULL)
         put("soilMoistureReadingAt", soilMoistureReadingAt ?: JSONObject.NULL)
+        put("isOutdoor", isOutdoor)
     }
 
     private fun PlantPhotoEntity.toJson(context: Context) = JSONObject().apply {

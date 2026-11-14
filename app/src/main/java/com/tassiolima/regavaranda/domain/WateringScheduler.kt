@@ -21,10 +21,29 @@ data class WateringStatus(
     val timesRemainingToday: Int,
     val daysUntilNext: Int,
     /** Timestamp exato da próxima rega prevista, para exibir um countdown preciso. Nulo quando já está vencida. */
-    val nextDueAtMillis: Long? = null
+    val nextDueAtMillis: Long? = null,
+    /** A chuva foi a "rega" mais recente desta planta externa — não precisa regar agora. */
+    val wateredByRain: Boolean = false
 )
 
 object WateringScheduler {
+
+    /**
+     * Chuva mínima acumulada nas últimas 24h para contar como uma rega de verdade numa
+     * planta externa. Abaixo disso (garoa) a terra mal molha e a rega normal continua valendo.
+     */
+    const val RAIN_SOAK_MM = 2.0
+
+    /**
+     * Se a planta é externa e choveu o bastante nas últimas 24h, devolve o momento da chuva
+     * mais recente — que passa a valer como a última rega dela. Plantas internas: sempre null.
+     */
+    fun rainWateringAt(plant: PlantEntity, weather: WeatherSnapshot, nowMillis: Long): Long? {
+        if (!plant.isOutdoor) return null
+        if (weather.rainLast24hMm < RAIN_SOAK_MM) return null
+        val rainAt = weather.lastRainAtMillis ?: return null
+        return rainAt.takeIf { it <= nowMillis && nowMillis - it <= MILLIS_PER_DAY }
+    }
 
     /** Prioridade do intervalo-base: ajuste manual do usuário > espécie identificada pela IA > padrão da categoria. */
     private fun resolveBaseInterval(plant: PlantEntity): Pair<Int, BaseIntervalSource> = when {
@@ -34,6 +53,21 @@ object WateringScheduler {
     }
 
     fun computePlan(
+        plant: PlantEntity,
+        weather: WeatherSnapshot,
+        estimatedSunHours: Double,
+        nowMillis: Long = System.currentTimeMillis()
+    ): WateringPlan {
+        val plan = computeWeatherPlan(plant, weather, estimatedSunHours)
+        if (rainWateringAt(plant, weather, nowMillis) == null) return plan
+        val days = plan.intervalDays.coerceAtLeast(1)
+        return plan.copy(
+            reason = "🌧️ Choveu ~${weather.rainLast24hMm.roundToInt()} mm nas últimas 24h — a chuva já regou " +
+                "esta planta externa. Próxima rega contada a partir da chuva (a cada $days dia(s))."
+        )
+    }
+
+    private fun computeWeatherPlan(
         plant: PlantEntity,
         weather: WeatherSnapshot,
         estimatedSunHours: Double
@@ -81,12 +115,28 @@ object WateringScheduler {
         }
     }
 
-    fun computeStatus(plan: WateringPlan, plant: PlantEntity, nowMillis: Long): WateringStatus {
+    /**
+     * @param rainWateredAt momento em que a chuva "regou" a planta (ver [rainWateringAt]);
+     * quando é mais recente que a última rega manual, conta como a última rega.
+     */
+    fun computeStatus(
+        plan: WateringPlan,
+        plant: PlantEntity,
+        nowMillis: Long,
+        rainWateredAt: Long? = null
+    ): WateringStatus {
         val todayEpochDay = DateUtils.todayEpochDay()
-        val lastWateredAt = plant.lastWateredAt
+        val manualWateredAt = plant.lastWateredAt
+        val byRain = rainWateredAt != null && (manualWateredAt == null || rainWateredAt > manualWateredAt)
+        val lastWateredAt = if (byRain) rainWateredAt else manualWateredAt
 
         if (lastWateredAt == null) {
             return WateringStatus(isDueNow = true, timesRemainingToday = plan.timesPerDay, daysUntilNext = 0)
+        }
+
+        if (byRain && plan.timesPerDay >= 2) {
+            // Dia de calor que pediria 2-3 regas, mas uma chuva boa nas últimas 24h já encharcou a terra.
+            return WateringStatus(isDueNow = false, timesRemainingToday = 0, daysUntilNext = 0, wateredByRain = true)
         }
 
         if (plan.timesPerDay >= 2) {
@@ -104,7 +154,8 @@ object WateringScheduler {
             isDueNow = isDue,
             timesRemainingToday = if (isDue) 1 else 0,
             daysUntilNext = daysUntilNext,
-            nextDueAtMillis = if (isDue) null else nextDueAtMillis
+            nextDueAtMillis = if (isDue) null else nextDueAtMillis,
+            wateredByRain = byRain && !isDue
         )
     }
 

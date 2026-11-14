@@ -36,6 +36,12 @@ object PlantCareAdvisor {
             tips += "🚨 Calor e sol fortes hoje — regue $names duas vezes (manhã e fim de tarde) para evitar estresse térmico."
         }
 
+        val rainWatered = plantsWithPlans.filter { it.status.wateredByRain }
+        if (rainWatered.isNotEmpty()) {
+            val names = rainWatered.joinToString(", ") { it.plant.name }
+            tips += "🌧️ Choveu ~${weather.rainLast24hMm.roundToInt()} mm nas últimas 24h — não precisa regar as plantas externas: $names."
+        }
+
         if (weather.precipitationProbabilityMax >= 60) {
             tips += "🌧️ Previsão de chuva de ${weather.precipitationProbabilityMax}% hoje — pode adiar a rega das plantas de exterior."
         }

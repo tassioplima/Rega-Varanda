@@ -22,8 +22,9 @@ object PlantPlanner {
         val logsByPlant = wateringLog.groupBy { it.plantId }
         return plants.map { plant ->
             val sunExposure = SunExposureCalculator.estimateForPlant(weather, settings, plant)
-            val plan = WateringScheduler.computePlan(plant, weather, sunExposure.estimatedSunHours)
-            val status = WateringScheduler.computeStatus(plan, plant, nowMillis)
+            val plan = WateringScheduler.computePlan(plant, weather, sunExposure.estimatedSunHours, nowMillis)
+            val rainWateredAt = WateringScheduler.rainWateringAt(plant, weather, nowMillis)
+            val status = WateringScheduler.computeStatus(plan, plant, nowMillis, rainWateredAt)
             val overwateringWarning = WateringScheduler.detectOverwatering(
                 plan,
                 logsByPlant[plant.id].orEmpty(),

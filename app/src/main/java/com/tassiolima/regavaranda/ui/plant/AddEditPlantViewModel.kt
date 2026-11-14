@@ -21,6 +21,7 @@ data class AddEditPlantUiState(
     val hasCustomLocation: Boolean = false,
     val orientationOverride: Orientation? = null,
     val sunHoursOverride: String = "",
+    val isOutdoor: Boolean = false,
     val isSaved: Boolean = false
 )
 
@@ -43,7 +44,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
                     notes = plant.notes,
                     hasCustomLocation = plant.orientationOverride != null || plant.sunHoursOverride != null,
                     orientationOverride = plant.orientationOverride,
-                    sunHoursOverride = plant.sunHoursOverride?.toString() ?: ""
+                    sunHoursOverride = plant.sunHoursOverride?.toString() ?: "",
+                    isOutdoor = plant.isOutdoor
                 )
             }
         }
@@ -73,6 +75,10 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
         )
     }
 
+    fun onOutdoorChange(value: Boolean) {
+        _uiState.value = _uiState.value.copy(isOutdoor = value)
+    }
+
     fun onOrientationOverrideChange(value: Orientation) {
         _uiState.value = _uiState.value.copy(orientationOverride = value)
     }
@@ -93,7 +99,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
                 notes = state.notes.trim(),
                 createdAt = System.currentTimeMillis(),
                 orientationOverride = if (state.hasCustomLocation) state.orientationOverride else null,
-                sunHoursOverride = if (state.hasCustomLocation) state.sunHoursOverride.toFloatOrNull() else null
+                sunHoursOverride = if (state.hasCustomLocation) state.sunHoursOverride.toFloatOrNull() else null,
+                isOutdoor = state.isOutdoor
             )
             val existing = if (state.plantId != 0L) plantRepo.getPlant(state.plantId) else null
             plantRepo.savePlant(existing?.copy(
@@ -102,7 +109,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
                 customIntervalDays = plant.customIntervalDays,
                 notes = plant.notes,
                 orientationOverride = plant.orientationOverride,
-                sunHoursOverride = plant.sunHoursOverride
+                sunHoursOverride = plant.sunHoursOverride,
+                isOutdoor = plant.isOutdoor
             ) ?: plant)
             _uiState.value = state.copy(isSaved = true)
         }

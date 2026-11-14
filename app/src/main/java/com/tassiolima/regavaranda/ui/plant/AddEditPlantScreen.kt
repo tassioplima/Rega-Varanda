@@ -153,6 +153,24 @@ fun AddEditPlantScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
+                    androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                        Text("🌧️ Planta externa (pega chuva)?", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Quando chover o suficiente, a chuva conta como rega e o app não pede para regar.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = state.isOutdoor, onCheckedChange = viewModel::onOutdoorChange)
+                }
+            }
+
+            item {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
                     Text(
                         "Esta planta está em outro local (ex: fundos da casa)?",
                         style = MaterialTheme.typography.bodyMedium,

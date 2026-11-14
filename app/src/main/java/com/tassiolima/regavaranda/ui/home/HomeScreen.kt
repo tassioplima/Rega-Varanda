@@ -294,6 +294,11 @@ private fun TipsCard(tips: List<String>) {
 @Composable
 private fun WateringStatusBadge(pwp: PlantWithPlan) {
     val (label, container, content) = when {
+        pwp.status.wateredByRain -> Triple(
+            "🌧️ A chuva já regou",
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer
+        )
         pwp.status.isDueNow && pwp.plan.timesPerDay >= 2 -> Triple(
             "🚨 Regar agora (${pwp.status.timesRemainingToday}x hoje)",
             MaterialTheme.colorScheme.errorContainer,
@@ -415,9 +420,12 @@ private fun PlantCard(
 
             val canUndo = plant.lastWateredAt?.let { DateUtils.epochDayOf(it) == DateUtils.todayEpochDay() } == true
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onWater) {
-                    Icon(Icons.Filled.WaterDrop, contentDescription = null)
-                    Text(stringResource(R.string.home_watered_now))
+                // Planta externa regada pela chuva: não faz sentido oferecer "Reguei agora".
+                if (!pwp.status.wateredByRain) {
+                    Button(onClick = onWater) {
+                        Icon(Icons.Filled.WaterDrop, contentDescription = null)
+                        Text(stringResource(R.string.home_watered_now))
+                    }
                 }
                 if (canUndo) {
                     OutlinedButton(onClick = onUndoWater) {
