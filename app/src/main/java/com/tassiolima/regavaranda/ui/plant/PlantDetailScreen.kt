@@ -220,6 +220,7 @@ fun PlantDetailScreen(
                         onUndo = { viewModel.undoWatering(plantId) }
                     )
                 }
+                item { SunCard(state, onMove = { viewModel.moveTo(plantId, it) }, onOpenSettings = onOpenSettings) }
                 item { FertilizingCard(state) { viewModel.markFertilized(plantId) } }
             }
             plant?.let { p ->
@@ -351,7 +352,6 @@ private fun AboutCard(plant: PlantEntity) {
         plant.aiWateringIntervalDays?.let {
             Text("Rega recomendada para a espécie: ${WateringScheduler.everyDays(it)}", style = MaterialTheme.typography.bodyMedium)
         }
-        plant.place?.let { Text("Fica em: $it", style = MaterialTheme.typography.bodyMedium) }
         SupportingText(plant.category.careTip)
         if (plant.notes.isNotBlank()) Text("📝 ${plant.notes}", style = MaterialTheme.typography.bodyMedium)
     }

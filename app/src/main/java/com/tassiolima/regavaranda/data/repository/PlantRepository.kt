@@ -81,14 +81,19 @@ class PlantRepository(
         updateFresh(plantId) { it.copy(lastFertilizedAt = nowMillis) }
     }
 
+    /** Muda a planta de lugar. O ajuste de sol só dela descrevia o lugar antigo, então é descartado. */
+    suspend fun moveTo(plantId: Long, place: String) = writeLock.withLock {
+        updateFresh(plantId) { it.copy(place = place, orientationOverride = null, sunHoursOverride = null) }
+    }
+
     suspend fun recordMoistureReading(plantId: Long, level: Int, nowMillis: Long) = writeLock.withLock {
         updateFresh(plantId) { it.copy(soilMoistureLevel = level, soilMoistureReadingAt = nowMillis) }
     }
 
     /** Guarda a chuva que regou as plantas externas, para ela continuar valendo depois das 24h da previsão. */
-    suspend fun recordRain(weather: WeatherSnapshot, nowMillis: Long) = writeLock.withLock {
+    suspend fun recordRain(weather: WeatherSnapshot, settings: VarandaSettings, nowMillis: Long) = writeLock.withLock {
         dao.observeAll().first().forEach { plant ->
-            val rainAt = WateringScheduler.rainWateringAt(plant, weather, nowMillis)
+            val rainAt = WateringScheduler.rainWateringAt(plant.copy(isOutdoor = settings.catchesRain(plant)), weather, nowMillis)
             if (rainAt != null && rainAt != plant.lastRainAt) dao.update(plant.copy(lastRainAt = rainAt))
         }
     }

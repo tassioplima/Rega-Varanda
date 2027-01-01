@@ -11,10 +11,11 @@ clima do dia, e dá dicas diárias de cuidado.
    e gratuita [Open-Meteo](https://open-meteo.com) (sem necessidade de API key) para
    buscar temperatura máxima/mínima, índice UV, chance de chuva e a duração real de
    sol (já descontando nuvens) do dia.
-2. **Orientação da varanda**: em *Configurações* você escolhe para qual direção a
-   varanda/frente da casa está voltada (Norte, Sul, Leste, Oeste, etc.) — isso define
-   quanto da luz do dia aquela fachada recebe. Se você já souber quantas horas de sol
-   direto sua varanda recebe, pode informar manualmente para uma estimativa mais precisa.
+2. **Sol de cada lugar**: em *Ajustes* você diz para onde a varanda principal está virada e
+   cadastra outros lugares (varanda de trás, sala...), cada um com sua direção, se é área
+   interna ou externa e se há prédio em frente ou cobertura em cima. O app calcula a posição
+   do sol ao longo do dia e do ano para saber quantas horas de sol direto chegam ali. Se você
+   já mediu as horas da varanda principal, pode informá-las.
 3. **Plantas**: cada planta tem uma categoria (cacto/suculenta, hortaliça, ervas, flor
    ornamental, folhagem tropical, outra) com uma frequência de rega e necessidade de
    adubação padrão, que você pode sobrescrever.
@@ -43,10 +44,9 @@ clima do dia, e dá dicas diárias de cuidado.
    há um botão "Usar bússola" que lê o magnetômetro do celular em tempo real e já
    seleciona a direção mais próxima automaticamente — não depende de nenhum app de
    bússola externo (o Android não vem com um por padrão).
-10. **Local por planta**: ao criar/editar uma planta você pode marcar que ela está em
-    um local diferente (ex.: fundos da casa) e escolher uma orientação/estimativa de
-    sol específica para ela. Sem isso, a planta usa a orientação padrão da varanda.
-    O cálculo considera o hemisfério: no sul, a fachada ensolarada é a norte.
+10. **Lugar e sol da planta**: a tela da planta mostra o sol de hoje e de cada mês, se o lugar
+    combina com ela nesta época e permite trocá-la de lugar com um toque. Uma planta virada
+    para um lado diferente do resto do lugar pode ter a própria direção.
 11. **Lugares**: cada planta pode ter um lugar (Varanda, Sala, Quintal...). O Início filtra
     por lugar e registra a rega de todas as que estão na lista com um toque.
 12. **Modo viagem**: escolha as datas e envie a lista de regas, dia a dia, para quem vai

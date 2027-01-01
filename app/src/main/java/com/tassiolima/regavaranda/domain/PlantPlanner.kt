@@ -4,6 +4,7 @@ import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.local.WateringLogEntity
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.data.repository.VarandaSettings
+import com.tassiolima.regavaranda.util.DateUtils
 
 /**
  * Pipeline única de "planta -> plano de rega + status + avisos", compartilhada entre a
@@ -20,11 +21,14 @@ object PlantPlanner {
         latestPhotoPathByPlant: Map<Long, String> = emptyMap()
     ): List<PlantWithPlan> {
         val logsByPlant = wateringLog.groupBy { it.plantId }
-        return plants.map { plant ->
-            val sunExposure = SunExposureCalculator.estimateForPlant(weather, settings, plant)
-            val plan = WateringScheduler.computePlan(plant, weather, sunExposure.estimatedSunHours, nowMillis)
-            val rainWateredAt = WateringScheduler.rainWateringAt(plant, weather, nowMillis)
-            val status = WateringScheduler.computeStatus(plan, plant, nowMillis, rainWateredAt, weather)
+        return plants.map { stored ->
+            // O lugar decide se a planta pega chuva e se o tempo da rua chega até ela.
+            val plant = stored.copy(isOutdoor = settings.catchesRain(stored))
+            val localWeather = if (settings.places[plant.place]?.isIndoor == true) weather.indoors() else weather
+            val sunExposure = SunExposureCalculator.estimateForPlant(weather, settings, plant, DateUtils.epochDayOf(nowMillis))
+            val plan = WateringScheduler.computePlan(plant, localWeather, sunExposure.estimatedSunHours, nowMillis)
+            val rainWateredAt = WateringScheduler.rainWateringAt(plant, localWeather, nowMillis)
+            val status = WateringScheduler.computeStatus(plan, plant, nowMillis, rainWateredAt, localWeather)
             val overwateringWarning = WateringScheduler.detectOverwatering(
                 plan,
                 logsByPlant[plant.id].orEmpty(),

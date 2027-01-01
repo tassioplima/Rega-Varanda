@@ -37,7 +37,7 @@ class WateringReminderWorker(
                 if (runAttemptCount < MAX_WEATHER_RETRIES) return Result.retry()
                 weatherRepo.cachedToday() ?: WeatherSnapshot.NEUTRAL
             }
-            plantRepo.recordRain(weather, now)
+            plantRepo.recordRain(weather, settings, now)
             val plans = PlanLoader.load(applicationContext, now, weather)
             val onlyDoubleWatering = inputData.getBoolean(KEY_ONLY_DOUBLE_WATERING, false)
             val due = plans.filter { it.status.isDueNow && (!onlyDoubleWatering || it.plan.timesPerDay >= 2) }
