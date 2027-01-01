@@ -25,10 +25,17 @@ class LocationProvider(private val context: Context) {
         if (!hasLocationPermission()) return null
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
 
+        // Para o clima basta uma posição aproximada: reaproveita a recente e prefere a rede, que
+        // responde dentro de casa, ao GPS (que ainda exige a permissão de localização precisa).
+        val lastKnown = lastKnownLocation(manager)
+        if (lastKnown != null && System.currentTimeMillis() - lastKnown.time < RECENT_MILLIS) return lastKnown
+
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
         val provider = when {
-            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            else -> return lastKnownLocation(manager)
+            hasFine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            else -> return lastKnown
         }
 
         val fresh = withTimeoutOrNull(15_000L) {
@@ -48,7 +55,7 @@ class LocationProvider(private val context: Context) {
             }
         }
 
-        return fresh ?: lastKnownLocation(manager)
+        return fresh ?: lastKnown
     }
 
     @SuppressLint("MissingPermission")
@@ -56,4 +63,8 @@ class LocationProvider(private val context: Context) {
         manager.allProviders
             .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
             .maxByOrNull { it.time }
+
+    private companion object {
+        const val RECENT_MILLIS = 60 * 60 * 1000L
+    }
 }

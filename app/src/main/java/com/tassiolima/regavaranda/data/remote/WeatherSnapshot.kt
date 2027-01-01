@@ -18,4 +18,19 @@ data class WeatherSnapshot(
     val rainLast24hMm: Double = 0.0,
     /** Momento (epoch millis) da hora mais recente, até agora, em que choveu. Null se não choveu nas últimas 24h. */
     val lastRainAtMillis: Long? = null
-)
+) {
+    companion object {
+        /**
+         * Dia ameno e sem chuva, usado quando não há previsão (sem rede ou localização): os planos
+         * caem no intervalo-base de cada planta em vez de o app deixar de mostrar ou lembrar.
+         */
+        val NEUTRAL = WeatherSnapshot(
+            maxTempC = 22.0,
+            minTempC = 14.0,
+            uvIndexMax = 0.0,
+            precipitationProbabilityMax = 0,
+            daylightHours = 12.0,
+            sunshineFraction = 0.6
+        )
+    }
+}

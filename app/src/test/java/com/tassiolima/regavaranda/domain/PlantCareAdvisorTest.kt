@@ -40,17 +40,9 @@ private fun plantWithPlan(
 class PlantCareAdvisorTest {
 
     @Test
-    fun `daily tips always open with a temperature and sun summary`() {
-        val tips = PlantCareAdvisor.dailyTips(weather(), sunExposure(), listOf(plantWithPlan()), nowMillis = 0L)
-
-        assertTrue(tips.first().contains("Hoje"))
-        assertTrue(tips.first().contains("°C"))
-    }
-
-    @Test
     fun `double watering plants trigger a dedicated warning`() {
         val plants = listOf(plantWithPlan(name = "Suculenta", timesPerDay = 2))
-        val tips = PlantCareAdvisor.dailyTips(weather(maxTempC = 35.0), sunExposure(), plants, nowMillis = 0L)
+        val tips = PlantCareAdvisor.dailyTips(weather(maxTempC = 35.0), plants, nowMillis = System.currentTimeMillis())
 
         assertTrue(tips.any { it.contains("duas vezes") && it.contains("Suculenta") })
     }
@@ -59,9 +51,8 @@ class PlantCareAdvisorTest {
     fun `high rain chance adds a rain tip`() {
         val tips = PlantCareAdvisor.dailyTips(
             weather(precipitationProbabilityMax = 75),
-            sunExposure(),
             listOf(plantWithPlan()),
-            nowMillis = 0L
+            nowMillis = System.currentTimeMillis()
         )
 
         assertTrue(tips.any { it.contains("chuva") && it.contains("75%") })
@@ -71,9 +62,8 @@ class PlantCareAdvisorTest {
     fun `no rain tip when precipitation chance is low`() {
         val tips = PlantCareAdvisor.dailyTips(
             weather(precipitationProbabilityMax = 10),
-            sunExposure(),
             listOf(plantWithPlan()),
-            nowMillis = 0L
+            nowMillis = System.currentTimeMillis()
         )
 
         assertTrue(tips.none { it.contains("chuva") })
@@ -83,9 +73,8 @@ class PlantCareAdvisorTest {
     fun `very high UV index adds a sun protection tip`() {
         val tips = PlantCareAdvisor.dailyTips(
             weather(uvIndexMax = 9.0),
-            sunExposure(),
             listOf(plantWithPlan()),
-            nowMillis = 0L
+            nowMillis = System.currentTimeMillis()
         )
 
         assertTrue(tips.any { it.contains("UV") })
@@ -98,7 +87,7 @@ class PlantCareAdvisorTest {
             createdAt = System.currentTimeMillis() - 30 * DAY_MILLIS, // OUTRA.fertilizingDays = 21
             category = PlantCategory.OUTRA
         )
-        val tips = PlantCareAdvisor.dailyTips(weather(), sunExposure(), listOf(overdue), nowMillis = 0L)
+        val tips = PlantCareAdvisor.dailyTips(weather(), listOf(overdue), nowMillis = System.currentTimeMillis())
 
         assertTrue(tips.any { it.contains("adubação") && it.contains("Samambaia") })
     }
@@ -111,23 +100,20 @@ class PlantCareAdvisorTest {
             lastFertilizedAt = System.currentTimeMillis() - DAY_MILLIS,
             category = PlantCategory.OUTRA
         )
-        val tips = PlantCareAdvisor.dailyTips(weather(), sunExposure(), listOf(recentlyFertilized), nowMillis = 0L)
+        val tips = PlantCareAdvisor.dailyTips(weather(), listOf(recentlyFertilized), nowMillis = System.currentTimeMillis())
 
         assertTrue(tips.none { it.contains("adubação") })
     }
 
     @Test
     fun `care tip highlights one of the plants`() {
-        val tips = PlantCareAdvisor.dailyTips(weather(), sunExposure(), listOf(plantWithPlan(name = "Zamioculca")), nowMillis = 0L)
+        val tips = PlantCareAdvisor.dailyTips(weather(), listOf(plantWithPlan(name = "Zamioculca")), nowMillis = System.currentTimeMillis())
 
         assertTrue(tips.any { it.contains("Dica para Zamioculca") })
     }
 
     @Test
-    fun `empty plant list still returns the weather summary without crashing`() {
-        val tips = PlantCareAdvisor.dailyTips(weather(), sunExposure(), emptyList(), nowMillis = 0L)
-
-        assertTrue(tips.isNotEmpty())
-        assertTrue(tips.none { it.contains("Dica para") })
+    fun `calm day without plants has no tips`() {
+        assertTrue(PlantCareAdvisor.dailyTips(weather(), emptyList(), nowMillis = System.currentTimeMillis()).isEmpty())
     }
 }

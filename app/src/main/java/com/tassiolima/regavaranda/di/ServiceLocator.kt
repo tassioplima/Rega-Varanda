@@ -18,9 +18,15 @@ import com.tassiolima.regavaranda.data.repository.PlantRepository
 import com.tassiolima.regavaranda.data.repository.SettingsRepository
 import com.tassiolima.regavaranda.data.repository.WeatherRepository
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 object ServiceLocator {
+    /** Trabalhos que precisam terminar mesmo se o usuário sair da tela (análise de foto, remoção). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     @Volatile private var plantRepository: PlantRepository? = null
     @Volatile private var plantPhotoRepository: PlantPhotoRepository? = null
     @Volatile private var chatRepository: ChatRepository? = null

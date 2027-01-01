@@ -20,7 +20,9 @@ clima do dia, e dá dicas diárias de cuidado.
    adubação padrão, que você pode sobrescrever.
 4. **Cálculo de rega**: combinando o sol estimado com a temperatura e chance de chuva
    do dia, o app decide se a planta precisa de rega 1x, 2x (dias muito quentes e
-   ensolarados) ou se pode esticar o intervalo (previsão de chuva).
+   ensolarados) ou se pode esticar o intervalo (previsão de chuva). Plantas marcadas como
+   "Pega chuva" contam a chuva de verdade como rega. Sem previsão (sem rede ou
+   localização), vale o intervalo-base de cada planta.
 5. **Dicas diárias**: um card com recomendações do dia (calor extremo, UV alto,
    necessidade de adubação, dica de cuidado da planta).
 6. **Lembretes**: notificações automáticas (via WorkManager) checam 2x por dia
@@ -31,7 +33,7 @@ clima do dia, e dá dicas diárias de cuidado.
    (Anthropic Claude ou Google Gemini), que sugere um estado de saúde (Saudável/
    Atenção/Crítica) e dá diagnóstico + dicas específicas de rega, poda, vitaminas/
    adubação e troca de vaso. Você confirma ou corrige o estado sugerido.
-8. **Dashboard de saúde**: uma tela separada (ícone de coração) com o resumo de todas
+8. **Dashboard de saúde**: a aba Saúde, com o resumo de todas
    as plantas — estado atual, miniatura da última foto e tendência (melhorando/
    piorando/estável) com base no histórico de avaliações.
 9. **Bússola embutida**: em Configurações (ou ao editar uma planta com local próprio)
@@ -44,7 +46,7 @@ clima do dia, e dá dicas diárias de cuidado.
 
 ## Configurando a análise de fotos por IA
 
-Na tela de Configurações, escolha o provedor (Anthropic ou Google Gemini) e cole a
+Na aba Ajustes, escolha o provedor (Anthropic ou Google Gemini) e cole a
 chave da API correspondente:
 - Anthropic: gerada em console.anthropic.com
 - Google Gemini: gerada em aistudio.google.com/apikey
@@ -89,7 +91,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 - Ícone do app é um placeholder simples (vetor de folha); pode ser substituído por uma
   arte final.
-- Histórico/gráfico de regas ao longo do tempo.
-- Ajuste fino dos fatores de orientação/sol para o hemisfério sul, caso necessário.
-- Migração de banco de dados real caso o app já esteja em uso (hoje usa
-  `fallbackToDestructiveMigration`, adequado só em desenvolvimento).
+- Ajuste dos fatores de orientação/sol para o hemisfério sul, caso necessário.
+
+## Fontes
+
+Bricolage Grotesque (títulos) e Figtree (texto), ambas sob a SIL Open Font License; as
+licenças estão em `licenses/`.

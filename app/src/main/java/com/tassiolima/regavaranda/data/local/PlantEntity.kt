@@ -28,5 +28,7 @@ data class PlantEntity(
     val soilMoistureLevel: Int? = null,
     val soilMoistureReadingAt: Long? = null,
     /** Planta externa (a céu aberto, pega chuva): quando chove o suficiente, a chuva conta como rega. */
-    val isOutdoor: Boolean = false
+    val isOutdoor: Boolean = false,
+    /** Última chuva que molhou de verdade esta planta externa. Guardada para continuar valendo após 24h. */
+    val lastRainAt: Long? = null
 )

@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.local.PlantPhotoEntity
 import com.tassiolima.regavaranda.data.local.WateringLogEntity
-import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.data.repository.VarandaSettings
 import com.tassiolima.regavaranda.di.ServiceLocator
@@ -16,26 +15,29 @@ import com.tassiolima.regavaranda.domain.PlantWithPlan
 import com.tassiolima.regavaranda.domain.SunExposure
 import com.tassiolima.regavaranda.domain.SunExposureCalculator
 import com.tassiolima.regavaranda.util.DateUtils
-import com.tassiolima.regavaranda.util.ImageUtils
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class HomeUiState(
-    val isLoading: Boolean = true,
+    /** Falso só até a primeira leitura do banco, para não piscar o aviso de varanda vazia. */
+    val isReady: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasLocationPermission: Boolean = true,
+    val isOrientationSet: Boolean = true,
+    /** Nulo sem previsão de hoje; as plantas continuam aparecendo pelo intervalo-base. */
     val weather: WeatherSnapshot? = null,
     val sunExposure: SunExposure? = null,
-    val orientation: Orientation? = null,
-    val plantsWithPlans: List<PlantWithPlan> = emptyList(),
+    val due: List<PlantWithPlan> = emptyList(),
+    val upToDate: List<PlantWithPlan> = emptyList(),
     val dailyTips: List<String> = emptyList(),
     val errorMessage: String? = null
 )
@@ -44,7 +46,7 @@ private data class CoreState(
     val settings: VarandaSettings,
     val plants: List<PlantEntity>,
     val weather: WeatherSnapshot?,
-    val loading: Boolean,
+    val refreshing: Boolean,
     val error: String?
 )
 
@@ -56,11 +58,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val locationProvider = ServiceLocator.locationProvider(application)
     private val weatherRepo = ServiceLocator.weatherRepository(application)
 
-    private val weatherFlow = MutableStateFlow<WeatherSnapshot?>(null)
-    private val loadingFlow = MutableStateFlow(true)
+    private val weatherFlow = MutableStateFlow(weatherRepo.cachedToday())
+    private val refreshingFlow = MutableStateFlow(false)
     private val errorFlow = MutableStateFlow<String?>(null)
+    private var refreshJob: Job? = null
 
-    /** Re-emite a cada minuto para o countdown de "próxima rega" andar sozinho na tela. */
+    /** Re-emite a cada minuto para o estado das plantas virar sozinho à meia-noite. */
     private val minuteTicker = flow {
         while (true) {
             emit(Unit)
@@ -72,10 +75,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepo.settingsFlow,
         plantRepo.observePlants(),
         weatherFlow,
-        loadingFlow,
+        refreshingFlow,
         errorFlow
-    ) { settings, plants, weather, loading, error ->
-        CoreState(settings, plants, weather, loading, error)
+    ) { settings, plants, weather, refreshing, error ->
+        CoreState(settings, plants, weather, refreshing, error)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -87,118 +90,96 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         buildUiState(core, wateringLog, photos)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
-    init {
-        refreshLocationAndWeather()
-    }
-
     private fun buildUiState(
         core: CoreState,
         wateringLog: List<WateringLogEntity>,
         photos: List<PlantPhotoEntity>
     ): HomeUiState {
-        val (settings, plants, weather, loading, error) = core
-        val hasPermission = locationProvider.hasLocationPermission()
-        if (weather == null) {
-            return HomeUiState(
-                isLoading = loading,
-                hasLocationPermission = hasPermission,
-                orientation = settings.orientation,
-                errorMessage = error
-            )
-        }
-
-        val sunExposure = SunExposureCalculator.estimate(weather, settings.orientation, settings.manualSunHoursOverride)
+        val (settings, plants, weather, refreshing, error) = core
         val now = System.currentTimeMillis()
         val latestPhotoByPlant = photos
             .groupBy { it.plantId }
             .mapValues { (_, plantPhotos) -> plantPhotos.maxBy { it.takenAt }.filePath }
 
-        val plansWithStatus = PlantPlanner.buildPlans(
+        val plans = PlantPlanner.buildPlans(
             plants = plants,
-            weather = weather,
+            weather = weather ?: WeatherSnapshot.NEUTRAL,
             settings = settings,
             wateringLog = wateringLog,
             nowMillis = now,
             latestPhotoPathByPlant = latestPhotoByPlant
         )
-        val tips = PlantCareAdvisor.dailyTips(weather, sunExposure, plansWithStatus, now)
+        val (due, upToDate) = plans.partition { it.status.isDueNow }
 
         return HomeUiState(
-            isLoading = loading,
-            hasLocationPermission = hasPermission,
+            isReady = true,
+            isRefreshing = refreshing,
+            hasLocationPermission = locationProvider.hasLocationPermission(),
+            isOrientationSet = settings.orientation != null || settings.manualSunHoursOverride != null,
             weather = weather,
-            sunExposure = sunExposure,
-            orientation = settings.orientation,
-            plantsWithPlans = plansWithStatus,
-            dailyTips = tips,
+            sunExposure = weather?.let {
+                SunExposureCalculator.estimate(it, settings.orientation, settings.manualSunHoursOverride)
+            },
+            due = due,
+            upToDate = upToDate.sortedBy { it.status.daysUntilNext },
+            dailyTips = weather?.let { PlantCareAdvisor.dailyTips(it, plans, now) }.orEmpty(),
             errorMessage = error
         )
     }
 
-    fun refreshLocationAndWeather(forceRefresh: Boolean = false) {
-        viewModelScope.launch {
-            loadingFlow.value = true
+    /**
+     * Chamado sempre que a tela volta ao primeiro plano: o app pode ficar dias na memória, e o
+     * cache do [weatherRepo] evita rede quando a previsão ainda é recente.
+     */
+    fun refresh(forceRefresh: Boolean = false) {
+        if (refreshJob?.isActive == true && !forceRefresh) return
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            refreshingFlow.value = forceRefresh
             errorFlow.value = null
-            val startedAt = System.currentTimeMillis()
             try {
+                // Mostra logo o clima do último local conhecido; a localização atual só corrige depois.
+                val settings = settingsRepo.settingsFlow.first()
+                val lastLat = settings.lastLat
+                val lastLon = settings.lastLon
+                val hasLastLocation = lastLat != null && lastLon != null
+                if (lastLat != null && lastLon != null) updateWeather(lastLat, lastLon, forceRefresh)
+                refreshingFlow.value = forceRefresh && !hasLastLocation
+
                 val location = locationProvider.getCurrentLocation()
-                if (location == null) {
-                    errorFlow.value = "Não foi possível obter a localização. Verifique o GPS e as permissões."
-                    return@launch
+                if (location != null) {
+                    settingsRepo.setLastLocation(location.latitude, location.longitude)
+                    updateWeather(location.latitude, location.longitude, forceRefresh && !hasLastLocation)
+                } else if (!hasLastLocation && locationProvider.hasLocationPermission()) {
+                    errorFlow.value = "Não foi possível obter a localização. Verifique se ela está ligada no aparelho."
                 }
-                settingsRepo.setLastLocation(location.latitude, location.longitude)
-                weatherFlow.value = weatherRepo.getToday(location.latitude, location.longitude, forceRefresh)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                errorFlow.value = "Erro ao buscar o clima: ${e.message}"
+                // Previsão de ontem não serve; sem a de hoje os planos usam o intervalo-base.
+                weatherFlow.value = weatherRepo.cachedToday()
+                errorFlow.value = "Sem previsão do tempo agora. Verifique a conexão."
             } finally {
-                // Garante que o indicador de "atualizando" fique visível por tempo suficiente
-                // para ser percebido, mesmo quando o GPS/clima respondem quase instantaneamente.
-                val elapsed = System.currentTimeMillis() - startedAt
-                val minVisibleMs = 700L
-                if (elapsed < minVisibleMs) delay(minVisibleMs - elapsed)
-                loadingFlow.value = false
+                refreshingFlow.value = false
             }
         }
+    }
+
+    private suspend fun updateWeather(latitude: Double, longitude: Double, force: Boolean) {
+        val weather = weatherRepo.getToday(latitude, longitude, force)
+        weatherFlow.value = weather
+        plantRepo.recordRain(weather, System.currentTimeMillis())
     }
 
     fun clearError() {
         errorFlow.value = null
     }
 
-    fun markWatered(plant: PlantEntity) {
-        viewModelScope.launch {
-            plantRepo.markWatered(plant, System.currentTimeMillis(), DateUtils.todayEpochDay())
-        }
+    fun markWatered(plantId: Long) {
+        viewModelScope.launch { plantRepo.markWatered(plantId, System.currentTimeMillis()) }
     }
 
-    fun undoWatering(plant: PlantEntity) {
-        viewModelScope.launch {
-            plantRepo.undoLastWatering(plant, DateUtils.todayEpochDay())
-        }
-    }
-
-    fun markFertilized(plant: PlantEntity) {
-        viewModelScope.launch {
-            plantRepo.markFertilized(plant, System.currentTimeMillis())
-        }
-    }
-
-    fun recordMoistureReading(plant: PlantEntity, level: Int) {
-        viewModelScope.launch {
-            plantRepo.recordMoistureReading(plant, level, System.currentTimeMillis())
-        }
-    }
-
-    fun deletePlant(plant: PlantEntity) {
-        viewModelScope.launch {
-            // As linhas de fotos/chat/rega caem via FK CASCADE; os arquivos JPEG no disco
-            // precisam ser removidos manualmente para não vazar armazenamento.
-            withContext(Dispatchers.IO) {
-                runCatching { ImageUtils.photosDir(getApplication(), plant.id).deleteRecursively() }
-            }
-            plantRepo.deletePlant(plant)
-        }
+    fun undoWatering(plantId: Long) {
+        viewModelScope.launch { plantRepo.undoLastWatering(plantId, DateUtils.todayEpochDay()) }
     }
 }

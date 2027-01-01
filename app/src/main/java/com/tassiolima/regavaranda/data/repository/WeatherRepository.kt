@@ -28,6 +28,13 @@ class WeatherRepository(
         return client.fetchToday(latitude, longitude).also { writeCache(latitude, longitude, it) }
     }
 
+    /** Última previsão de hoje, de qualquer local e sem rede: para a tela abrir já preenchida. */
+    fun cachedToday(): WeatherSnapshot? {
+        if (prefs.getLong(KEY_EPOCH_DAY, -1) != DateUtils.todayEpochDay()) return null
+        val json = prefs.getString(KEY_SNAPSHOT, null) ?: return null
+        return runCatching { fromJson(JSONObject(json)) }.getOrNull()
+    }
+
     private fun readCache(latitude: Double, longitude: Double): WeatherSnapshot? {
         val json = prefs.getString(KEY_SNAPSHOT, null) ?: return null
         val cachedEpochDay = prefs.getLong(KEY_EPOCH_DAY, -1)

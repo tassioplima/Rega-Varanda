@@ -3,10 +3,12 @@ package com.tassiolima.regavaranda.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.di.ServiceLocator
 import com.tassiolima.regavaranda.domain.PlantPlanner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import java.io.IOException
 
 class WateringReminderWorker(
     context: Context,
@@ -22,12 +24,19 @@ class WateringReminderWorker(
             val settings = settingsRepo.settingsFlow.first()
             val lat = settings.lastLat
             val lon = settings.lastLon
-            if (lat == null || lon == null) return Result.success()
+            val now = System.currentTimeMillis()
 
-            val weather = weatherRepo.getToday(lat, lon)
+            // Sem localização ou sem rede depois de algumas tentativas, lembra pelo intervalo-base:
+            // um aviso sem o ajuste do clima é melhor do que nenhum aviso.
+            val weather = try {
+                if (lat == null || lon == null) WeatherSnapshot.NEUTRAL else weatherRepo.getToday(lat, lon)
+            } catch (e: IOException) {
+                if (runAttemptCount < MAX_WEATHER_RETRIES) return Result.retry()
+                weatherRepo.cachedToday() ?: WeatherSnapshot.NEUTRAL
+            }
+            plantRepo.recordRain(weather, now)
             val plants = plantRepo.observePlants().first()
             val wateringLog = plantRepo.observeWateringLog().first()
-            val now = System.currentTimeMillis()
 
             val plans = PlantPlanner.buildPlans(plants, weather, settings, wateringLog, now)
             val onlyDoubleWatering = inputData.getBoolean(KEY_ONLY_DOUBLE_WATERING, false)
@@ -48,6 +57,7 @@ class WateringReminderWorker(
     }
 
     companion object {
+        private const val MAX_WEATHER_RETRIES = 3
         const val KEY_ONLY_DOUBLE_WATERING = "only_double_watering"
     }
 }

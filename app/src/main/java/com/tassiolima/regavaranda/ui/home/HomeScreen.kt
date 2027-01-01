@@ -1,107 +1,125 @@
 package com.tassiolima.regavaranda.ui.home
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.DeviceThermostat
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import com.tassiolima.regavaranda.R
-import com.tassiolima.regavaranda.data.local.PlantEntity
+import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.domain.PlantWithPlan
-import com.tassiolima.regavaranda.domain.WateringScheduler
-import com.tassiolima.regavaranda.util.DateUtils
+import com.tassiolima.regavaranda.domain.SunExposure
+import com.tassiolima.regavaranda.ui.components.AppCard
+import com.tassiolima.regavaranda.ui.components.ButtonLabel
+import com.tassiolima.regavaranda.ui.components.PlantThumbnail
+import com.tassiolima.regavaranda.ui.components.SectionCard
+import com.tassiolima.regavaranda.ui.components.SupportingText
+import com.tassiolima.regavaranda.ui.components.WateringStatusPill
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onAddPlant: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenDashboard: () -> Unit,
     onOpenPlant: (Long) -> Unit,
+    bottomBar: @Composable () -> Unit,
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    var plantPendingDelete by remember { mutableStateOf<PlantEntity?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
 
     val retryLabel = stringResource(R.string.home_retry)
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let { message ->
-            val result = snackbarHostState.showSnackbar(message = message, actionLabel = retryLabel)
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.refreshLocationAndWeather(forceRefresh = true)
-            } else {
-                viewModel.clearError()
-            }
+            val result = snackbarHostState.showSnackbar(message, retryLabel, duration = SnackbarDuration.Long)
+            viewModel.clearError()
+            if (result == SnackbarResult.ActionPerformed) viewModel.refresh(forceRefresh = true)
         }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        if (results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val activity = context as? Activity
+        if (granted) {
+            viewModel.refresh(forceRefresh = true)
+        } else if (activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_COARSE_LOCATION)
         ) {
-            viewModel.refreshLocationAndWeather()
+            // Negada em definitivo: o Android não mostra mais o pedido, só a tela de ajustes resolve.
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            )
         }
     }
-    val onRequestLocationPermission: () -> Unit = {
+    val onRequestPermission: () -> Unit = {
         val permissions = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -112,134 +130,196 @@ fun HomeScreen(
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
-    plantPendingDelete?.let { plant ->
-        AlertDialog(
-            onDismissRequest = { plantPendingDelete = null },
-            title = { Text(stringResource(R.string.home_delete_dialog_title, plant.name)) },
-            text = { Text(stringResource(R.string.home_delete_dialog_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deletePlant(plant)
-                    plantPendingDelete = null
-                }) {
-                    Text(stringResource(R.string.home_delete_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { plantPendingDelete = null }) {
-                    Text(stringResource(R.string.home_delete_cancel))
-                }
-            }
-        )
+    val undoLabel = stringResource(R.string.home_undo)
+    val onWater: (PlantWithPlan) -> Unit = { pwp ->
+        viewModel.markWatered(pwp.plant.id)
+        scope.launch {
+            // Registros em sequência: cada um substitui o aviso anterior em vez de formar fila.
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                context.getString(R.string.home_watered_message, pwp.plant.name),
+                undoLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoWatering(pwp.plant.id)
+        }
     }
+
+    HomeContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        bottomBar = bottomBar,
+        onRefresh = { viewModel.refresh(forceRefresh = true) },
+        onAddPlant = onAddPlant,
+        onOpenPlant = onOpenPlant,
+        onOpenSettings = onOpenSettings,
+        onRequestPermission = onRequestPermission,
+        onWater = onWater
+    )
+}
+
+/** Tela sem dependências de Android, para poder ser desenhada em previews e testes de imagem. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeContent(
+    state: HomeUiState,
+    snackbarHostState: SnackbarHostState,
+    bottomBar: @Composable () -> Unit,
+    onRefresh: () -> Unit,
+    onAddPlant: () -> Unit,
+    onOpenPlant: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onWater: (PlantWithPlan) -> Unit
+) {
+    val hasPlants = state.due.isNotEmpty() || state.upToDate.isNotEmpty()
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    IconButton(onClick = onOpenDashboard) {
-                        Icon(Icons.Filled.Favorite, contentDescription = stringResource(R.string.home_health_dashboard))
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.home_settings))
-                    }
-                }
-            )
-        },
+        bottomBar = bottomBar,
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddPlant) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.home_add_plant))
+            if (hasPlants) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddPlant,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.home_add_plant)) }
+                )
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when {
-                !state.hasLocationPermission -> PermissionRequestContent(onRequestLocationPermission)
-                state.isLoading && state.weather == null -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator() }
-
-                else -> HomeContent(
-                    state = state,
-                    viewModel = viewModel,
-                    onOpenPlant = onOpenPlant,
-                    onAddPlant = onAddPlant,
-                    onRequestDelete = { plantPendingDelete = it }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionRequestContent(onRequestPermission: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            stringResource(R.string.home_permission_rationale),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.size(16.dp))
-        Button(onClick = onRequestPermission) { Text(stringResource(R.string.home_permission_button)) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeContent(
-    state: HomeUiState,
-    viewModel: HomeViewModel,
-    onOpenPlant: (Long) -> Unit,
-    onAddPlant: () -> Unit,
-    onRequestDelete: (PlantEntity) -> Unit
-) {
-    PullToRefreshBox(
-        isRefreshing = state.isLoading,
-        onRefresh = { viewModel.refreshLocationAndWeather(forceRefresh = true) },
-        modifier = Modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize().padding(padding)
         ) {
-            if (state.weather != null && state.sunExposure != null) {
-                item { WeatherCard(state) }
-            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!state.isReady) return@LazyColumn
 
-            if (state.dailyTips.isNotEmpty()) {
-                item { TipsCard(state.dailyTips) }
-            }
+                item(key = "header") { Header(dueCount = state.due.size, hasPlants = hasPlants) }
 
-            if (state.plantsWithPlans.isEmpty()) {
-                item { EmptyGardenCard(onAddPlant) }
-            }
+                if (state.weather != null && state.sunExposure != null) {
+                    item(key = "weather") { WeatherCard(state.weather, state.sunExposure) }
+                }
+                if (!state.hasLocationPermission) {
+                    item(key = "permission") {
+                        PromptCard(
+                            stringResource(R.string.home_permission_title),
+                            stringResource(R.string.home_permission_rationale),
+                            stringResource(R.string.home_permission_button),
+                            onRequestPermission
+                        )
+                    }
+                } else if (!state.isOrientationSet) {
+                    item(key = "orientation") {
+                        PromptCard(
+                            stringResource(R.string.home_orientation_title),
+                            stringResource(R.string.home_orientation_body),
+                            stringResource(R.string.home_orientation_button),
+                            onOpenSettings
+                        )
+                    }
+                }
 
-            items(state.plantsWithPlans, key = { it.plant.id }) { pwp ->
-                PlantCard(
-                    pwp = pwp,
-                    onWater = { viewModel.markWatered(pwp.plant) },
-                    onUndoWater = { viewModel.undoWatering(pwp.plant) },
-                    onDelete = { onRequestDelete(pwp.plant) },
-                    onOpenDetail = { onOpenPlant(pwp.plant.id) }
-                )
+                if (!hasPlants) {
+                    item(key = "empty") { EmptyGardenCard(onAddPlant) }
+                }
+
+                plantSection(R.string.home_section_due, state.due, onOpenPlant, onWater)
+                plantSection(R.string.home_section_ok, state.upToDate, onOpenPlant, onWater)
+
+                if (hasPlants && state.dailyTips.isNotEmpty()) {
+                    item(key = "tips") { TipsCard(state.dailyTips) }
+                }
             }
         }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.plantSection(
+    titleRes: Int,
+    plants: List<PlantWithPlan>,
+    onOpenPlant: (Long) -> Unit,
+    onWater: (PlantWithPlan) -> Unit
+) {
+    if (plants.isEmpty()) return
+    item(key = "section_$titleRes") {
+        Text(
+            stringResource(titleRes),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(top = 12.dp).animateItem()
+        )
+    }
+    items(plants, key = { it.plant.id }) { pwp ->
+        PlantCard(
+            pwp = pwp,
+            onWater = { onWater(pwp) },
+            onOpen = { onOpenPlant(pwp.plant.id) },
+            modifier = Modifier.animateItem()
+        )
+    }
+}
+
+@Composable
+private fun Header(dueCount: Int, hasPlants: Boolean) {
+    val date = remember {
+        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale("pt", "BR")))
+            .replaceFirstChar { it.uppercase() }
+    }
+    Column(modifier = Modifier.padding(bottom = 4.dp)) {
+        SupportingText(date)
+        Text(
+            when {
+                !hasPlants -> stringResource(R.string.home_no_plants)
+                dueCount == 0 -> stringResource(R.string.home_all_watered)
+                else -> pluralStringResource(R.plurals.home_due_count, dueCount, dueCount)
+            },
+            style = MaterialTheme.typography.headlineLarge
+        )
+    }
+}
+
+@Composable
+private fun WeatherCard(weather: WeatherSnapshot, sun: SunExposure) {
+    AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Metric(
+                Icons.Filled.DeviceThermostat,
+                "${weather.maxTempC.roundToInt()}°",
+                "mín. ${weather.minTempC.roundToInt()}°",
+                Modifier.weight(1f)
+            )
+            Metric(Icons.Filled.WbSunny, "${sun.estimatedSunHours.roundToInt()}h", "sol direto", Modifier.weight(1f))
+            Metric(Icons.Filled.Umbrella, "${weather.precipitationProbabilityMax}%", "chuva", Modifier.weight(1f))
+            Metric(Icons.Filled.LightMode, "${weather.uvIndexMax.roundToInt()}", "índice UV", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Metric(icon: ImageVector, value: String, label: String, modifier: Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+private fun PromptCard(title: String, body: String, action: String, onClick: () -> Unit) {
+    SectionCard(title = title, description = body) {
+        Button(onClick = onClick) { Text(action) }
     }
 }
 
 @Composable
 private fun EmptyGardenCard(onAddPlant: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    AppCard {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -255,185 +335,71 @@ private fun EmptyGardenCard(onAddPlant: () -> Unit) {
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(onClick = onAddPlant) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text(" " + stringResource(R.string.home_empty_cta))
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeatherCard(state: HomeUiState) {
-    val weather = state.weather!!
-    val sun = state.sunExposure!!
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.home_weather_title), style = MaterialTheme.typography.titleMedium)
-            Text("🌡️ Máxima de ${weather.maxTempC.roundToInt()}°C / mínima de ${weather.minTempC.roundToInt()}°C")
-            Text("☀️ Sol direto estimado hoje: ~${sun.estimatedSunHours.roundToInt()}h")
-            Text("🧭 Fachada configurada: ${state.orientation?.label ?: "não configurada"}")
-            Text("🔆 Índice UV máximo: ${weather.uvIndexMax.roundToInt()}")
-            if (weather.precipitationProbabilityMax > 0) {
-                Text("🌧️ Chance de chuva: ${weather.precipitationProbabilityMax}%")
-            }
+            Button(onClick = onAddPlant) { ButtonLabel(Icons.Filled.Add, stringResource(R.string.home_empty_cta)) }
         }
     }
 }
 
 @Composable
 private fun TipsCard(tips: List<String>) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_tips_title), style = MaterialTheme.typography.titleMedium)
-            tips.forEach { tip -> Text(tip, style = MaterialTheme.typography.bodyMedium) }
-        }
+    SectionCard(title = stringResource(R.string.home_tips_title), modifier = Modifier.padding(top = 12.dp)) {
+        tips.forEach { tip -> Text(tip, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
 @Composable
-private fun WateringStatusBadge(pwp: PlantWithPlan) {
-    val (label, container, content) = when {
-        pwp.status.wateredByRain -> Triple(
-            "🌧️ A chuva já regou",
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer
-        )
-        pwp.status.isDueNow && pwp.plan.timesPerDay >= 2 -> Triple(
-            "🚨 Regar agora (${pwp.status.timesRemainingToday}x hoje)",
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer
-        )
-        pwp.status.isDueNow -> Triple(
-            stringResource(R.string.home_status_water_now),
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer
-        )
-        pwp.status.nextDueAtMillis != null -> {
-            val remaining = pwp.status.nextDueAtMillis!! - System.currentTimeMillis()
-            Triple(
-                "⏳ Rega em ${WateringScheduler.formatCountdown(remaining)}",
-                MaterialTheme.colorScheme.secondaryContainer,
-                MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        }
-        else -> Triple(
-            stringResource(R.string.home_status_watered_today),
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    }
+private fun PlantCard(pwp: PlantWithPlan, onWater: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val plant = pwp.plant
+    AppCard(modifier = modifier, onClick = onOpen) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PlantThumbnail(pwp.latestPhotoPath, plant.category, size = 72.dp)
 
-    Surface(color = container, contentColor = content, shape = RoundedCornerShape(8.dp)) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    plant.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    plant.identifiedSpecies?.takeIf { it.isNotBlank() } ?: plant.category.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Box(modifier = Modifier.padding(top = 4.dp)) { WateringStatusPill(pwp) }
+            }
+
+            WaterButton(plant.name, isDue = pwp.status.isDueNow, onClick = onWater)
+        }
+
+        // Na lista só entra o que muda a decisão de regar; o resto está na tela da planta.
+        val moisture = pwp.moistureFeedback?.takeIf { it.suggestsWatering != pwp.status.isDueNow }
+        pwp.overwateringWarning?.let { SupportingText(it, color = MaterialTheme.colorScheme.error) }
+            ?: moisture?.let { SupportingText(it.message) }
     }
 }
 
 @Composable
-private fun PlantCard(
-    pwp: PlantWithPlan,
-    onWater: () -> Unit,
-    onUndoWater: () -> Unit,
-    onDelete: () -> Unit,
-    onOpenDetail: () -> Unit
-) {
-    val plant: PlantEntity = pwp.plant
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDetail)) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (pwp.latestPhotoPath != null) {
-                    AsyncImage(
-                        model = pwp.latestPhotoPath,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
-                    )
-                } else {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(72.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(plant.category.emoji, style = MaterialTheme.typography.headlineMedium)
-                        }
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(plant.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        plant.identifiedSpecies?.takeIf { it.isNotBlank() } ?: plant.category.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    WateringStatusBadge(pwp)
-                }
-
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.home_delete_plant),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                pwp.plan.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun WaterButton(plantName: String, isDue: Boolean, onClick: () -> Unit) {
+    val description = stringResource(R.string.home_water_action, plantName)
+    if (isDue) {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(52.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary
             )
-
-            if (pwp.sunExposure.isPlantSpecificLocation) {
-                Text(
-                    "📍 Local próprio: ${pwp.sunExposure.orientation?.label ?: "sol manual"} " +
-                        "(~${pwp.sunExposure.estimatedSunHours.roundToInt()}h de sol)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            pwp.overwateringWarning?.let { warning ->
-                Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-
-            pwp.moistureFeedback?.let { feedback ->
-                Text(
-                    feedback.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (feedback.suggestsWatering) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-            }
-
-            if (plant.notes.isNotBlank()) {
-                Text("📝 ${plant.notes}", style = MaterialTheme.typography.bodySmall)
-            }
-
-            val canUndo = plant.lastWateredAt?.let { DateUtils.epochDayOf(it) == DateUtils.todayEpochDay() } == true
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Planta externa regada pela chuva: não faz sentido oferecer "Reguei agora".
-                if (!pwp.status.wateredByRain) {
-                    Button(onClick = onWater) {
-                        Icon(Icons.Filled.WaterDrop, contentDescription = null)
-                        Text(stringResource(R.string.home_watered_now))
-                    }
-                }
-                if (canUndo) {
-                    OutlinedButton(onClick = onUndoWater) {
-                        Icon(Icons.Filled.Undo, contentDescription = null)
-                        Text(stringResource(R.string.home_undo))
-                    }
-                }
-            }
+        ) { Icon(Icons.Filled.WaterDrop, contentDescription = description) }
+    } else {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp)) {
+            Icon(Icons.Filled.WaterDrop, contentDescription = description)
         }
     }
 }

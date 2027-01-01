@@ -47,6 +47,20 @@ fun RegaVarandaNavGraph(
         }
     }
 
+    val bottomBar: @Composable (MainTab) -> Unit = { selected ->
+        MainBottomBar(selected) { tab ->
+            val route = when (tab) {
+                MainTab.HOME -> Routes.HOME
+                MainTab.HEALTH -> Routes.DASHBOARD
+                MainTab.SETTINGS -> Routes.SETTINGS
+            }
+            navController.navigate(route) {
+                popUpTo(Routes.HOME)
+                launchSingleTop = true
+            }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
@@ -59,8 +73,8 @@ fun RegaVarandaNavGraph(
             HomeScreen(
                 onAddPlant = { navController.navigate(Routes.addEditPlant(0)) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                onOpenDashboard = { navController.navigate(Routes.DASHBOARD) },
-                onOpenPlant = { plantId -> navController.navigate(Routes.plantDetail(plantId)) }
+                onOpenPlant = { plantId -> navController.navigate(Routes.plantDetail(plantId)) },
+                bottomBar = { bottomBar(MainTab.HOME) }
             )
         }
         composable(Routes.SETTINGS) { entry ->
@@ -68,7 +82,7 @@ fun RegaVarandaNavGraph(
                 .getStateFlow<String?>(PICKED_ORIENTATION_KEY, null)
                 .collectAsState()
             VarandaSettingsScreen(
-                onBack = { navController.popBackStack() },
+                bottomBar = { bottomBar(MainTab.SETTINGS) },
                 onOpenCompass = { navController.navigate(Routes.COMPASS) },
                 pickedOrientationName = pickedOrientation,
                 onPickedOrientationConsumed = { entry.savedStateHandle[PICKED_ORIENTATION_KEY] = null }
@@ -76,7 +90,7 @@ fun RegaVarandaNavGraph(
         }
         composable(Routes.DASHBOARD) {
             HealthDashboardScreen(
-                onBack = { navController.popBackStack() },
+                bottomBar = { bottomBar(MainTab.HEALTH) },
                 onOpenPlant = { plantId -> navController.navigate(Routes.plantDetail(plantId)) }
             )
         }

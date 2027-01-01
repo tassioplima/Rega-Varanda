@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2E7D32</color>
+    <!-- Igual ao background do tema Compose, para a abertura não piscar em outra cor. -->
+    <color name="window_background">#F1F6EA</color>
 </resources>

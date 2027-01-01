@@ -22,6 +22,7 @@ data class AddEditPlantUiState(
     val orientationOverride: Orientation? = null,
     val sunHoursOverride: String = "",
     val isOutdoor: Boolean = false,
+    val showNameError: Boolean = false,
     val isSaved: Boolean = false
 )
 
@@ -32,8 +33,12 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
     private val _uiState = MutableStateFlow(AddEditPlantUiState())
     val uiState: StateFlow<AddEditPlantUiState> = _uiState.asStateFlow()
 
+    private var isLoaded = false
+
     fun load(plantId: Long) {
-        if (plantId == 0L) return
+        // A tela chama de novo ao voltar da bússola; recarregar apagaria o que ainda não foi salvo.
+        if (plantId == 0L || isLoaded) return
+        isLoaded = true
         viewModelScope.launch {
             plantRepo.getPlant(plantId)?.let { plant ->
                 _uiState.value = AddEditPlantUiState(
@@ -52,7 +57,7 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun onNameChange(value: String) {
-        _uiState.value = _uiState.value.copy(name = value)
+        _uiState.value = _uiState.value.copy(name = value, showNameError = false)
     }
 
     fun onCategoryChange(value: PlantCategory) {
@@ -84,22 +89,25 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun onSunHoursOverrideChange(value: String) {
-        _uiState.value = _uiState.value.copy(sunHoursOverride = value.filter { it.isDigit() || it == '.' })
+        _uiState.value = _uiState.value.copy(sunHoursOverride = value.filter { it.isDigit() || it == '.' || it == ',' })
     }
 
     fun save() {
         val state = _uiState.value
-        if (state.name.isBlank()) return
+        if (state.name.isBlank()) {
+            _uiState.value = state.copy(showNameError = true)
+            return
+        }
         viewModelScope.launch {
             val plant = PlantEntity(
                 id = state.plantId,
                 name = state.name.trim(),
                 category = state.category,
-                customIntervalDays = state.customIntervalDays.toIntOrNull(),
+                customIntervalDays = state.customIntervalDays.toIntOrNull()?.takeIf { it > 0 },
                 notes = state.notes.trim(),
                 createdAt = System.currentTimeMillis(),
                 orientationOverride = if (state.hasCustomLocation) state.orientationOverride else null,
-                sunHoursOverride = if (state.hasCustomLocation) state.sunHoursOverride.toFloatOrNull() else null,
+                sunHoursOverride = if (state.hasCustomLocation) state.sunHoursOverride.replace(',', '.').toFloatOrNull() else null,
                 isOutdoor = state.isOutdoor
             )
             val existing = if (state.plantId != 0L) plantRepo.getPlant(state.plantId) else null

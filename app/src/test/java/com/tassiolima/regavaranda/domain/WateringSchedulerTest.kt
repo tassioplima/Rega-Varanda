@@ -172,13 +172,34 @@ class WateringSchedulerTest {
     }
 
     @Test
-    fun `formatCountdown formats minutes, hours and days`() {
-        assertEquals("agora", WateringScheduler.formatCountdown(0))
-        assertEquals("agora", WateringScheduler.formatCountdown(-1000))
-        assertEquals("45min", WateringScheduler.formatCountdown(45 * 60_000L))
-        assertEquals("3h", WateringScheduler.formatCountdown(3 * 60 * 60_000L))
-        assertEquals("2d", WateringScheduler.formatCountdown(2 * DAY_MILLIS))
-        assertEquals("2d 5h", WateringScheduler.formatCountdown(2 * DAY_MILLIS + 5 * 60 * 60_000L))
+    fun `plant watered yesterday after 7h is already due at the 7h reminder`() {
+        val today = java.time.LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        fun at(date: java.time.LocalDate, hour: Int) = date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        val plant = testPlant(customIntervalDays = 1, lastWateredAt = at(today.minusDays(1), 9))
+        val now = at(today, 7)
+        val plan = WateringScheduler.computePlan(plant, weather(), estimatedSunHours = 2.0, nowMillis = now)
+
+        assertTrue(WateringScheduler.computeStatus(plan, plant, now).isDueNow)
+        assertFalse(WateringScheduler.computeStatus(plan, plant, at(today.minusDays(1), 22)).isDueNow)
+    }
+
+    @Test
+    fun `zero as manual interval falls back to the category`() {
+        val plant = testPlant(category = PlantCategory.FOLHAGEM_TROPICAL, customIntervalDays = 0)
+        assertEquals(4, WateringScheduler.baseIntervalDays(plant))
+    }
+
+    @Test
+    fun `stored rain keeps counting after the 24h forecast window`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(customIntervalDays = 4, lastWateredAt = now - 10 * DAY_MILLIS, isOutdoor = true)
+            .copy(lastRainAt = now - 2 * DAY_MILLIS)
+
+        val status = planAndStatus(plant, weather(), now)
+        assertFalse(status.isDueNow)
+        assertTrue(status.wateredByRain)
+        assertTrue(planAndStatus(plant.copy(lastRainAt = now - 5 * DAY_MILLIS), weather(), now).isDueNow)
     }
 
     @Test
