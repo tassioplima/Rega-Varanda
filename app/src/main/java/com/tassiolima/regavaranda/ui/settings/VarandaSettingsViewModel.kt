@@ -1,12 +1,15 @@
 package com.tassiolima.regavaranda.ui.settings
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tassiolima.regavaranda.data.model.AiProvider
 import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.di.ServiceLocator
+import com.tassiolima.regavaranda.notifications.AutoBackupWorker
+import com.tassiolima.regavaranda.notifications.ReminderScheduler
 import com.tassiolima.regavaranda.util.BackupManager
 import com.tassiolima.regavaranda.util.ImportSummary
 import com.tassiolima.regavaranda.util.PhotoAnalyzer
@@ -14,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -124,6 +128,46 @@ class VarandaSettingsViewModel(application: Application) : AndroidViewModel(appl
 
     fun setManualSunHours(hours: Float?) {
         viewModelScope.launch { settingsRepo.setManualSunHoursOverride(hours) }
+    }
+
+    fun setMorningReminder(minutes: Int) = updateReminders { settingsRepo.setMorningReminder(minutes) }
+
+    fun setEveningReminder(minutes: Int) = updateReminders { settingsRepo.setEveningReminder(minutes) }
+
+    private fun updateReminders(save: suspend () -> Unit) {
+        viewModelScope.launch {
+            save()
+            ReminderScheduler.schedule(getApplication(), settingsRepo.settingsFlow.first(), replaceExisting = true)
+        }
+    }
+
+    fun enableAutoBackup(folder: Uri) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            releaseBackupFolder()
+            app.contentResolver.takePersistableUriPermission(folder, FOLDER_FLAGS)
+            settingsRepo.setAutoBackupFolder(folder.toString())
+            AutoBackupWorker.start(app)
+        }
+    }
+
+    fun disableAutoBackup() {
+        viewModelScope.launch {
+            AutoBackupWorker.stop(getApplication())
+            releaseBackupFolder()
+            settingsRepo.setAutoBackupFolder(null)
+        }
+    }
+
+    private suspend fun releaseBackupFolder() {
+        val old = settingsRepo.settingsFlow.first().autoBackupFolder ?: return
+        runCatching {
+            getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(old), FOLDER_FLAGS)
+        }
+    }
+
+    private companion object {
+        const val FOLDER_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 
     fun getSelectedProvider(): AiProvider = apiKeyRepo.getSelectedProvider()

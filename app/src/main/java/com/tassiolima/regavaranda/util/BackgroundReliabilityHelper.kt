@@ -29,6 +29,12 @@ object BackgroundReliabilityHelper {
             .onFailure { openAppSettings(context) }
     }
 
+    fun openNotificationSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        runCatching { context.startActivity(intent) }.onFailure { openAppSettings(context) }
+    }
+
     fun isXiaomi(): Boolean = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
 
     /**

@@ -1,5 +1,6 @@
 package com.tassiolima.regavaranda.data.remote
 
+import com.tassiolima.regavaranda.util.DateUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -18,11 +19,11 @@ class OpenMeteoClient(private val client: OkHttpClient = OkHttpClient()) {
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$latitude&longitude=$longitude" +
                 "&daily=temperature_2m_max,temperature_2m_min,uv_index_max," +
-                "precipitation_probability_max,daylight_duration,sunshine_duration" +
+                "precipitation_probability_max,precipitation_sum,daylight_duration,sunshine_duration" +
                 "&hourly=precipitation" +
                 // past_days=1 traz o dia de ontem também (para somar a chuva das últimas 24h);
-                // por isso os arrays diários têm 2 posições e hoje é sempre a última.
-                "&timezone=auto&timeformat=unixtime&past_days=1&forecast_days=1"
+                // por isso, nos arrays diários, ontem é a posição 0 e hoje é a 1.
+                "&timezone=auto&timeformat=unixtime&past_days=1&forecast_days=$FORECAST_DAYS"
 
             val request = Request.Builder().url(url).build()
             client.newCall(request).execute().use { response ->
@@ -37,14 +38,32 @@ class OpenMeteoClient(private val client: OkHttpClient = OkHttpClient()) {
     internal fun parse(body: String, nowMillis: Long): WeatherSnapshot {
         val root = JSONObject(body)
         val daily = root.getJSONObject("daily")
-        val today = daily.getJSONArray("temperature_2m_max").length() - 1
-        val maxTemp = daily.getJSONArray("temperature_2m_max").getDouble(today)
+        val maxTemps = daily.getJSONArray("temperature_2m_max")
+        val today = 1
+        val maxTemp = maxTemps.getDouble(today)
         val minTemp = daily.getJSONArray("temperature_2m_min").getDouble(today)
         val uvMax = daily.optJSONArray("uv_index_max")?.optDouble(today, 0.0) ?: 0.0
         val precipProb = daily.optJSONArray("precipitation_probability_max")?.optInt(today, 0) ?: 0
         val daylightSeconds = daily.getJSONArray("daylight_duration").getDouble(today)
         val sunshineSeconds = daily.optJSONArray("sunshine_duration")?.optDouble(today, daylightSeconds * 0.7)
             ?: (daylightSeconds * 0.7)
+
+        val todayEpochDay = DateUtils.epochDayOf(nowMillis)
+        val minTemps = daily.getJSONArray("temperature_2m_min")
+        val probabilities = daily.optJSONArray("precipitation_probability_max")
+        val rainSums = daily.optJSONArray("precipitation_sum")
+        // Os últimos dias podem vir nulos; sem temperatura o dia não serve para nada.
+        val days = (today until maxTemps.length())
+            .filter { !maxTemps.isNull(it) && !minTemps.isNull(it) }
+            .map { i ->
+                DayForecast(
+                    epochDay = todayEpochDay + (i - today),
+                    maxTempC = maxTemps.getDouble(i),
+                    minTempC = minTemps.getDouble(i),
+                    precipitationProbability = probabilities?.optInt(i, 0) ?: 0,
+                    precipitationMm = rainSums?.optDouble(i, 0.0) ?: 0.0
+                )
+            }
 
         // Na Open-Meteo, a precipitação horária no instante T é o total da hora que termina em T,
         // então só contamos horas com T <= agora (chuva que já caiu, não a prevista).
@@ -80,11 +99,14 @@ class OpenMeteoClient(private val client: OkHttpClient = OkHttpClient()) {
             daylightHours = daylightHours,
             sunshineFraction = sunshineFraction,
             rainLast24hMm = rainLast24hMm,
-            lastRainAtMillis = lastRainAtMillis
+            lastRainAtMillis = lastRainAtMillis,
+            days = days
         )
     }
 
     private companion object {
+        const val FORECAST_DAYS = 7
+
         /** Abaixo disso numa hora é só garoa/ruído do modelo, não conta como "choveu". */
         const val MIN_RAIN_HOUR_MM = 0.1
     }

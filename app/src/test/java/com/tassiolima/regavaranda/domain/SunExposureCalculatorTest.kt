@@ -108,4 +108,12 @@ class SunExposureCalculatorTest {
         assertFalse(result.isPlantSpecificLocation)
         assertEquals(Orientation.LESTE, result.orientation)
     }
+
+    @Test
+    fun `sun side flips with the hemisphere and evens out at the equator`() {
+        assertEquals(Orientation.SUL.sunFactor(38.7), Orientation.NORTE.sunFactor(-30.0), 0.001)
+        assertEquals(Orientation.SUDESTE.sunFactor(38.7), Orientation.NORDESTE.sunFactor(-30.0), 0.001)
+        assertEquals(Orientation.SUL.sunFactor(0.0), Orientation.NORTE.sunFactor(0.0), 0.001)
+        assertEquals(Orientation.SUL.sunFactor(), Orientation.SUL.sunFactor(38.7), 0.001)
+    }
 }

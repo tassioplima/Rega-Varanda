@@ -8,9 +8,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.tassiolima.regavaranda.di.ServiceLocator
 import com.tassiolima.regavaranda.notifications.ReminderScheduler
 import com.tassiolima.regavaranda.ui.navigation.RegaVarandaNavGraph
 import com.tassiolima.regavaranda.ui.theme.RegaVarandaTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -20,7 +23,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        ReminderScheduler.schedule(applicationContext)
+        ServiceLocator.appScope.launch {
+            val settings = ServiceLocator.settingsRepository(applicationContext).settingsFlow.first()
+            ReminderScheduler.schedule(applicationContext, settings)
+        }
         // Só na abertura: ao girar a tela, o mesmo intent reabriria a planta da notificação.
         if (savedInstanceState == null) pendingPlantId = extractPlantId(intent)
 

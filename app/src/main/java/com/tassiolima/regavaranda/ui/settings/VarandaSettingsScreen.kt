@@ -18,19 +18,27 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,19 +55,25 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tassiolima.regavaranda.data.model.AiProvider
 import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.repository.VarandaSettings
 import com.tassiolima.regavaranda.ui.components.ButtonLabel
 import com.tassiolima.regavaranda.ui.components.ChipChoice
+import com.tassiolima.regavaranda.ui.components.LabeledRow
 import com.tassiolima.regavaranda.ui.components.OrientationPicker
 import com.tassiolima.regavaranda.ui.components.SectionCard
 import com.tassiolima.regavaranda.ui.components.SupportingText
 import com.tassiolima.regavaranda.util.BackgroundReliabilityHelper
 import com.tassiolima.regavaranda.util.ImageUtils
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun VarandaSettingsScreen(
@@ -92,10 +106,12 @@ fun VarandaSettingsScreen(
     // Reavalia ao voltar da tela de configurações do sistema (o usuário pode ter concedido
     // a isenção de bateria lá e voltado para o app).
     var batteryExempt by remember { mutableStateOf(BackgroundReliabilityHelper.isIgnoringBatteryOptimizations(context)) }
+    var notificationsEnabled by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
                 batteryExempt = BackgroundReliabilityHelper.isIgnoringBatteryOptimizations(context)
             }
         }
@@ -103,6 +119,9 @@ fun VarandaSettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::enableAutoBackup)
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importBackup(it) }
     }
@@ -157,8 +176,21 @@ fun VarandaSettingsScreen(
             }
 
             item {
-                if (batteryExempt) {
-                    SectionCard(title = "Lembretes") {
+                SectionCard(
+                    title = "Lembretes",
+                    description = "O da manhã avisa tudo o que precisa de água. O da tarde só reforça as plantas que " +
+                        "pedem mais de uma rega no dia."
+                ) {
+                    ReminderTimeRow("Manhã", settings?.morningReminderMinutes, viewModel::setMorningReminder)
+                    ReminderTimeRow("Tarde", settings?.eveningReminderMinutes, viewModel::setEveningReminder)
+                    if (!notificationsEnabled) {
+                        SupportingText("As notificações do app estão desligadas.", color = MaterialTheme.colorScheme.error)
+                        Button(
+                            onClick = { BackgroundReliabilityHelper.openNotificationSettings(context) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { ButtonLabel(Icons.Filled.Notifications, "Ativar notificações") }
+                    }
+                    if (batteryExempt) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -166,13 +198,8 @@ fun VarandaSettingsScreen(
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             SupportingText("Liberados em segundo plano: chegam mesmo com o app fechado.")
                         }
-                    }
-                } else {
-                    SectionCard(
-                        title = "Lembretes",
-                        description = "O Android pode encerrar o app antes do lembrete de rega. Libere o segundo " +
-                            "plano para o aviso chegar com o app fechado."
-                    ) {
+                    } else {
+                        SupportingText("O Android pode encerrar o app antes do lembrete. Libere o segundo plano para ele chegar.")
                         Button(
                             onClick = { BackgroundReliabilityHelper.requestIgnoreBatteryOptimizations(context) },
                             modifier = Modifier.fillMaxWidth()
@@ -243,6 +270,12 @@ fun VarandaSettingsScreen(
                     description = "Salva plantas, fotos, regas e conversas num arquivo .zip. Importar soma ao que " +
                         "você já tem, sem apagar nada."
                 ) {
+                    LabeledRow(title = "Backup automático", description = autoBackupStatus(settings)) {
+                        Switch(
+                            checked = settings?.autoBackupFolder != null,
+                            onCheckedChange = { if (it) folderLauncher.launch(null) else viewModel.disableAutoBackup() }
+                        )
+                    }
                     BusyButton(Icons.Filled.Save, "Exportar backup", isExporting, viewModel::exportBackup)
                     exportError?.let { ResultText(it, isError = true) }
                     BusyButton(Icons.Filled.FileUpload, "Importar backup", isImporting) {
@@ -258,6 +291,40 @@ fun VarandaSettingsScreen(
                 }
             }
         }
+    }
+}
+
+private fun autoBackupStatus(settings: VarandaSettings?): String = when {
+    settings?.autoBackupFolder == null -> "Uma vez por semana, numa pasta que você escolhe. Guarda os 4 mais recentes."
+    settings.autoBackupFailed -> "O último não funcionou. Desligue e escolha a pasta de novo."
+    settings.lastAutoBackupAt == null -> "Ligado. O primeiro está sendo criado."
+    else -> "Último em " + DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag("pt-BR"))
+        .format(Date(settings.lastAutoBackupAt)) + "."
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeRow(title: String, minutes: Int?, onChange: (Int) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
+    LabeledRow(title = title) {
+        FilledTonalButton(onClick = { showPicker = true }, enabled = minutes != null) {
+            Text(minutes?.let { "%02d:%02d".format(it / 60, it % 60) } ?: "")
+        }
+    }
+    if (showPicker && minutes != null) {
+        val state = rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("Lembrete: ${title.lowercase()}") },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onChange(state.hour * 60 + state.minute)
+                    showPicker = false
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancelar") } }
+        )
     }
 }
 

@@ -10,6 +10,8 @@ import com.tassiolima.regavaranda.di.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class AddEditPlantUiState(
@@ -22,9 +24,13 @@ data class AddEditPlantUiState(
     val orientationOverride: Orientation? = null,
     val sunHoursOverride: String = "",
     val isOutdoor: Boolean = false,
+    val place: String = "",
+    val placeSuggestions: List<String> = DEFAULT_PLACES,
     val showNameError: Boolean = false,
     val isSaved: Boolean = false
 )
+
+private val DEFAULT_PLACES = listOf("Varanda", "Sala", "Cozinha", "Quarto", "Quintal")
 
 class AddEditPlantViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -35,13 +41,20 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
 
     private var isLoaded = false
 
+    init {
+        viewModelScope.launch {
+            val used = plantRepo.observePlants().first().mapNotNull { it.place }
+            _uiState.update { it.copy(placeSuggestions = (used + DEFAULT_PLACES).distinct()) }
+        }
+    }
+
     fun load(plantId: Long) {
         // A tela chama de novo ao voltar da bússola; recarregar apagaria o que ainda não foi salvo.
         if (plantId == 0L || isLoaded) return
         isLoaded = true
         viewModelScope.launch {
             plantRepo.getPlant(plantId)?.let { plant ->
-                _uiState.value = AddEditPlantUiState(
+                _uiState.value = _uiState.value.copy(
                     plantId = plant.id,
                     name = plant.name,
                     category = plant.category,
@@ -50,7 +63,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
                     hasCustomLocation = plant.orientationOverride != null || plant.sunHoursOverride != null,
                     orientationOverride = plant.orientationOverride,
                     sunHoursOverride = plant.sunHoursOverride?.toString() ?: "",
-                    isOutdoor = plant.isOutdoor
+                    isOutdoor = plant.isOutdoor,
+                    place = plant.place.orEmpty()
                 )
             }
         }
@@ -78,6 +92,10 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
             orientationOverride = if (value) _uiState.value.orientationOverride else null,
             sunHoursOverride = if (value) _uiState.value.sunHoursOverride else ""
         )
+    }
+
+    fun onPlaceChange(value: String) {
+        _uiState.value = _uiState.value.copy(place = value)
     }
 
     fun onOutdoorChange(value: Boolean) {
@@ -108,7 +126,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
                 createdAt = System.currentTimeMillis(),
                 orientationOverride = if (state.hasCustomLocation) state.orientationOverride else null,
                 sunHoursOverride = if (state.hasCustomLocation) state.sunHoursOverride.replace(',', '.').toFloatOrNull() else null,
-                isOutdoor = state.isOutdoor
+                isOutdoor = state.isOutdoor,
+                place = state.place.trim().takeIf { it.isNotEmpty() }
             )
             val existing = if (state.plantId != 0L) plantRepo.getPlant(state.plantId) else null
             plantRepo.savePlant(existing?.copy(
@@ -118,7 +137,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
                 notes = plant.notes,
                 orientationOverride = plant.orientationOverride,
                 sunHoursOverride = plant.sunHoursOverride,
-                isOutdoor = plant.isOutdoor
+                isOutdoor = plant.isOutdoor,
+                place = plant.place
             ) ?: plant)
             _uiState.value = state.copy(isSaved = true)
         }

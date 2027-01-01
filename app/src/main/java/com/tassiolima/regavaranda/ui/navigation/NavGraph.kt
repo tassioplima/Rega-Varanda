@@ -16,12 +16,14 @@ import com.tassiolima.regavaranda.ui.home.HomeScreen
 import com.tassiolima.regavaranda.ui.plant.AddEditPlantScreen
 import com.tassiolima.regavaranda.ui.plant.PlantDetailScreen
 import com.tassiolima.regavaranda.ui.settings.VarandaSettingsScreen
+import com.tassiolima.regavaranda.ui.trip.TripScreen
 
 private object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val DASHBOARD = "dashboard"
     const val COMPASS = "compass"
+    const val TRIP = "trip"
     const val ADD_EDIT_PLANT = "plant/{plantId}"
     const val PLANT_DETAIL = "plant_detail/{plantId}"
     const val PLANT_CHAT = "plant_chat/{plantId}"
@@ -74,6 +76,7 @@ fun RegaVarandaNavGraph(
                 onAddPlant = { navController.navigate(Routes.addEditPlant(0)) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenPlant = { plantId -> navController.navigate(Routes.plantDetail(plantId)) },
+                onOpenTrip = { navController.navigate(Routes.TRIP) },
                 bottomBar = { bottomBar(MainTab.HOME) }
             )
         }
@@ -94,6 +97,7 @@ fun RegaVarandaNavGraph(
                 onOpenPlant = { plantId -> navController.navigate(Routes.plantDetail(plantId)) }
             )
         }
+        composable(Routes.TRIP) { TripScreen(onBack = { navController.popBackStack() }) }
         composable(Routes.COMPASS) {
             CompassScreen(
                 onBack = { navController.popBackStack() },

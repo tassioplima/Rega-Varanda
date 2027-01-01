@@ -129,10 +129,24 @@ fun AddEditPlantScreen(
             }
 
             item {
-                SectionCard(title = "Local") {
+                SectionCard(title = "Lugar", description = "Plantas do mesmo lugar podem ser filtradas e regadas juntas.") {
+                    ChipChoice(
+                        state.placeSuggestions,
+                        state.place,
+                        label = { it },
+                        onSelect = { viewModel.onPlaceChange(if (it == state.place) "" else it) }
+                    )
+                    OutlinedTextField(
+                        value = state.place,
+                        onValueChange = viewModel::onPlaceChange,
+                        label = { Text("Outro lugar (opcional)") },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     LabeledRow(
-                        title = "Fica fora da varanda principal",
-                        description = "Por exemplo, nos fundos da casa, com outro sol."
+                        title = "Recebe outro sol",
+                        description = "Por exemplo, nos fundos da casa, virada para outra direção."
                     ) {
                         Switch(checked = state.hasCustomLocation, onCheckedChange = viewModel::onHasCustomLocationChange)
                     }

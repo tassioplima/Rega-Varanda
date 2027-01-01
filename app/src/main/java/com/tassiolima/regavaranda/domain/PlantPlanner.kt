@@ -24,20 +24,18 @@ object PlantPlanner {
             val sunExposure = SunExposureCalculator.estimateForPlant(weather, settings, plant)
             val plan = WateringScheduler.computePlan(plant, weather, sunExposure.estimatedSunHours, nowMillis)
             val rainWateredAt = WateringScheduler.rainWateringAt(plant, weather, nowMillis)
-            val status = WateringScheduler.computeStatus(plan, plant, nowMillis, rainWateredAt)
+            val status = WateringScheduler.computeStatus(plan, plant, nowMillis, rainWateredAt, weather)
             val overwateringWarning = WateringScheduler.detectOverwatering(
                 plan,
                 logsByPlant[plant.id].orEmpty(),
                 nowMillis
             )
-            val moistureFeedback = WateringScheduler.moistureFeedback(plant, nowMillis)
             PlantWithPlan(
                 plant = plant,
                 plan = plan,
                 status = status,
                 sunExposure = sunExposure,
                 overwateringWarning = overwateringWarning,
-                moistureFeedback = moistureFeedback,
                 latestPhotoPath = latestPhotoPathByPlant[plant.id]
             )
         }

@@ -18,20 +18,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.Flare
+import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -40,19 +46,26 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +73,7 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tassiolima.regavaranda.R
+import com.tassiolima.regavaranda.data.remote.DayForecast
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.domain.PlantWithPlan
 import com.tassiolima.regavaranda.domain.SunExposure
@@ -72,6 +86,7 @@ import com.tassiolima.regavaranda.ui.components.WateringStatusPill
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -80,6 +95,7 @@ fun HomeScreen(
     onAddPlant: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPlant: (Long) -> Unit,
+    onOpenTrip: () -> Unit,
     bottomBar: @Composable () -> Unit,
     viewModel: HomeViewModel = viewModel()
 ) {
@@ -131,17 +147,17 @@ fun HomeScreen(
     }
 
     val undoLabel = stringResource(R.string.home_undo)
-    val onWater: (PlantWithPlan) -> Unit = { pwp ->
-        viewModel.markWatered(pwp.plant.id)
+    val onWater: (List<PlantWithPlan>) -> Unit = { plants ->
+        val ids = plants.map { it.plant.id }
+        viewModel.markWatered(ids)
         scope.launch {
             // Registros em sequência: cada um substitui o aviso anterior em vez de formar fila.
             snackbarHostState.currentSnackbarData?.dismiss()
-            val result = snackbarHostState.showSnackbar(
-                context.getString(R.string.home_watered_message, pwp.plant.name),
-                undoLabel,
-                duration = SnackbarDuration.Short
-            )
-            if (result == SnackbarResult.ActionPerformed) viewModel.undoWatering(pwp.plant.id)
+            val message = plants.singleOrNull()
+                ?.let { context.getString(R.string.home_watered_message, it.plant.name) }
+                ?: context.resources.getQuantityString(R.plurals.home_watered_count, plants.size, plants.size)
+            val result = snackbarHostState.showSnackbar(message, undoLabel, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) viewModel.undoWatering(ids)
         }
     }
 
@@ -153,6 +169,7 @@ fun HomeScreen(
         onAddPlant = onAddPlant,
         onOpenPlant = onOpenPlant,
         onOpenSettings = onOpenSettings,
+        onOpenTrip = onOpenTrip,
         onRequestPermission = onRequestPermission,
         onWater = onWater
     )
@@ -169,10 +186,17 @@ fun HomeContent(
     onAddPlant: () -> Unit,
     onOpenPlant: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTrip: () -> Unit,
     onRequestPermission: () -> Unit,
-    onWater: (PlantWithPlan) -> Unit
+    onWater: (List<PlantWithPlan>) -> Unit
 ) {
     val hasPlants = state.due.isNotEmpty() || state.upToDate.isNotEmpty()
+    val places = (state.due + state.upToDate).mapNotNull { it.plant.place }.distinct().sorted()
+    var selectedPlace by rememberSaveable { mutableStateOf<String?>(null) }
+    // Se o lugar filtrado deixou de existir, volta a mostrar tudo em vez de uma lista vazia.
+    val place = selectedPlace?.takeIf { it in places }
+    val due = state.due.filter { place == null || it.plant.place == place }
+    val upToDate = state.upToDate.filter { place == null || it.plant.place == place }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -199,10 +223,10 @@ fun HomeContent(
             ) {
                 if (!state.isReady) return@LazyColumn
 
-                item(key = "header") { Header(dueCount = state.due.size, hasPlants = hasPlants) }
+                item(key = "header") { Header(state.due.size, hasPlants, onOpenTrip) }
 
                 if (state.weather != null && state.sunExposure != null) {
-                    item(key = "weather") { WeatherCard(state.weather, state.sunExposure) }
+                    item(key = "weather") { WeatherCard(state.weather, state.sunExposure, state.todayEpochDay) }
                 }
                 if (!state.hasLocationPermission) {
                     item(key = "permission") {
@@ -228,8 +252,11 @@ fun HomeContent(
                     item(key = "empty") { EmptyGardenCard(onAddPlant) }
                 }
 
-                plantSection(R.string.home_section_due, state.due, onOpenPlant, onWater)
-                plantSection(R.string.home_section_ok, state.upToDate, onOpenPlant, onWater)
+                if (places.size >= 2) {
+                    item(key = "places") { PlaceFilter(places, place) { selectedPlace = it } }
+                }
+                plantSection(R.string.home_section_due, due, onOpenPlant, onWater, canWaterAll = due.size >= 2)
+                plantSection(R.string.home_section_ok, upToDate, onOpenPlant, onWater, canWaterAll = false)
 
                 if (hasPlants && state.dailyTips.isNotEmpty()) {
                     item(key = "tips") { TipsCard(state.dailyTips) }
@@ -243,20 +270,29 @@ private fun androidx.compose.foundation.lazy.LazyListScope.plantSection(
     titleRes: Int,
     plants: List<PlantWithPlan>,
     onOpenPlant: (Long) -> Unit,
-    onWater: (PlantWithPlan) -> Unit
+    onWater: (List<PlantWithPlan>) -> Unit,
+    canWaterAll: Boolean
 ) {
     if (plants.isEmpty()) return
     item(key = "section_$titleRes") {
-        Text(
-            stringResource(titleRes),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(top = 12.dp).animateItem()
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).animateItem(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (canWaterAll) {
+                TextButton(
+                    onClick = { onWater(plants) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary)
+                ) { ButtonLabel(Icons.Filled.WaterDrop, stringResource(R.string.home_water_all)) }
+            }
+        }
     }
     items(plants, key = { it.plant.id }) { pwp ->
         PlantCard(
             pwp = pwp,
-            onWater = { onWater(pwp) },
+            onWater = { onWater(listOf(pwp)) },
             onOpen = { onOpenPlant(pwp.plant.id) },
             modifier = Modifier.animateItem()
         )
@@ -264,26 +300,50 @@ private fun androidx.compose.foundation.lazy.LazyListScope.plantSection(
 }
 
 @Composable
-private fun Header(dueCount: Int, hasPlants: Boolean) {
-    val date = remember {
-        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale("pt", "BR")))
-            .replaceFirstChar { it.uppercase() }
-    }
-    Column(modifier = Modifier.padding(bottom = 4.dp)) {
-        SupportingText(date)
-        Text(
-            when {
-                !hasPlants -> stringResource(R.string.home_no_plants)
-                dueCount == 0 -> stringResource(R.string.home_all_watered)
-                else -> pluralStringResource(R.plurals.home_due_count, dueCount, dueCount)
-            },
-            style = MaterialTheme.typography.headlineMedium
-        )
+private fun PlaceFilter(places: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(listOf<String?>(null) + places) { place ->
+            FilterChip(
+                selected = place == selected,
+                onClick = { onSelect(place) },
+                label = { Text(place ?: stringResource(R.string.home_all_places)) }
+            )
+        }
     }
 }
 
 @Composable
-private fun WeatherCard(weather: WeatherSnapshot, sun: SunExposure) {
+private fun Header(dueCount: Int, hasPlants: Boolean, onOpenTrip: () -> Unit) {
+    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", PtBr))
+        .replaceFirstChar { it.uppercase() }
+    Row(modifier = Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            SupportingText(date)
+            Text(
+                when {
+                    !hasPlants -> stringResource(R.string.home_no_plants)
+                    dueCount == 0 -> stringResource(R.string.home_all_watered)
+                    else -> pluralStringResource(R.plurals.home_due_count, dueCount, dueCount)
+                },
+                style = MaterialTheme.typography.headlineMedium
+            )
+        }
+        if (hasPlants) {
+            IconButton(onClick = onOpenTrip) {
+                Icon(Icons.Filled.Luggage, contentDescription = stringResource(R.string.home_trip))
+            }
+        }
+    }
+}
+
+private val PtBr = Locale.forLanguageTag("pt-BR")
+private const val FORECAST_DAYS_SHOWN = 5
+private const val RAINY_DAY_PERCENT = 60
+
+@Composable
+private fun WeatherCard(weather: WeatherSnapshot, sun: SunExposure, todayEpochDay: Long) {
+    val nextDays = weather.days.filter { it.epochDay > todayEpochDay }.take(FORECAST_DAYS_SHOWN)
+    val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
     AppCard(color = MaterialTheme.colorScheme.primaryContainer) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Metric(
@@ -296,6 +356,42 @@ private fun WeatherCard(weather: WeatherSnapshot, sun: SunExposure) {
             Metric(Icons.Filled.Umbrella, "${weather.precipitationProbabilityMax}%", "chuva", Modifier.weight(1f))
             Metric(Icons.Filled.Flare, "${weather.uvIndexMax.roundToInt()}", "índice UV", Modifier.weight(1f))
         }
+        if (nextDays.isNotEmpty()) {
+            HorizontalDivider(color = onContainer.copy(alpha = 0.15f))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                nextDays.forEach { day -> ForecastDay(day, onContainer, Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForecastDay(day: DayForecast, color: Color, modifier: Modifier) {
+    val weekday = LocalDate.ofEpochDay(day.epochDay).dayOfWeek
+    val rainy = day.precipitationProbability >= RAINY_DAY_PERCENT
+    Column(
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = "${weekday.getDisplayName(TextStyle.FULL, PtBr)}: máxima ${day.maxTempC.roundToInt()}, " +
+                "mínima ${day.minTempC.roundToInt()}, chuva ${day.precipitationProbability}%"
+        },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            weekday.getDisplayName(TextStyle.SHORT, PtBr).removeSuffix("."),
+            style = MaterialTheme.typography.labelMedium,
+            color = color
+        )
+        Icon(
+            if (rainy) Icons.Filled.Umbrella else Icons.Filled.WbSunny,
+            contentDescription = null,
+            modifier = Modifier.padding(vertical = 2.dp).size(18.dp),
+            tint = color
+        )
+        Text(
+            "${day.maxTempC.roundToInt()}° ${day.minTempC.roundToInt()}°",
+            style = MaterialTheme.typography.labelMedium,
+            color = color
+        )
     }
 }
 
@@ -379,9 +475,7 @@ private fun PlantCard(pwp: PlantWithPlan, onWater: () -> Unit, onOpen: () -> Uni
         }
 
         // Na lista só entra o que muda a decisão de regar; o resto está na tela da planta.
-        val moisture = pwp.moistureFeedback?.takeIf { it.suggestsWatering != pwp.status.isDueNow }
         pwp.overwateringWarning?.let { SupportingText(it, color = MaterialTheme.colorScheme.error) }
-            ?: moisture?.let { SupportingText(it.message) }
     }
 }
 

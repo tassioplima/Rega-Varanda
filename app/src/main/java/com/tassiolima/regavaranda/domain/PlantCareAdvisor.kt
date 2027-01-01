@@ -11,7 +11,6 @@ data class PlantWithPlan(
     val status: WateringStatus,
     val sunExposure: SunExposure,
     val overwateringWarning: String? = null,
-    val moistureFeedback: MoistureFeedback? = null,
     /** Caminho da foto mais recente da planta, para thumbnail na Home (null se não houver). */
     val latestPhotoPath: String? = null
 )
@@ -53,6 +52,8 @@ object PlantCareAdvisor {
             val names = needFertilizing.joinToString(", ") { it.plant.name }
             tips += "💊 Já passou o tempo recomendado de adubação/vitaminas para: $names."
         }
+
+        WeatherAlert.upcoming(weather, todayEpochDay)?.let { tips += it.message }
 
         plantsWithPlans.randomOrNull(nowMillis)?.let { pwp ->
             tips += "💡 Dica para ${pwp.plant.name} (${pwp.plant.category.label}): ${pwp.plant.category.careTip}"

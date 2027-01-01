@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 object DateUtils {
-    /** Hora do lembrete principal do dia (ver ReminderScheduler). */
+    /** Hora em que a rega de um dia passa a valer. */
     const val MORNING_HOUR = 7
 
     fun morningOf(epochDay: Long): Long =
