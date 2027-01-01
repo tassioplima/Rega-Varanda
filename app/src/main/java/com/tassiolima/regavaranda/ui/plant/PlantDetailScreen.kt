@@ -19,9 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -234,7 +234,7 @@ fun PlantDetailScreen(
                         description = "Converse com a IA usando o diagnóstico mais recente como contexto."
                     ) {
                         FilledTonalButton(onClick = onOpenChat, modifier = Modifier.fillMaxWidth()) {
-                            ButtonLabel(Icons.Filled.Chat, "Abrir conversa")
+                            ButtonLabel(Icons.AutoMirrored.Filled.Chat, "Abrir conversa")
                         }
                     }
                 }
@@ -456,7 +456,11 @@ private fun PhotoCard(
 
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
                 Text(dateFormat.format(Date(photo.takenAt)), style = MaterialTheme.typography.bodySmall)
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Filled.Delete, contentDescription = "Remover foto")
@@ -542,6 +546,6 @@ private fun DoneAnalysisContent(photo: PlantPhotoEntity, onConfirmHealth: (Healt
         photo.wateringTip?.takeIf { it.isNotBlank() }?.let { Text("💧 $it", style = MaterialTheme.typography.bodySmall) }
         photo.pruningTip?.takeIf { it.isNotBlank() }?.let { Text("✂️ $it", style = MaterialTheme.typography.bodySmall) }
         photo.fertilizingTip?.takeIf { it.isNotBlank() }?.let { Text("💊 $it", style = MaterialTheme.typography.bodySmall) }
-        photo.repottingTip?.takeIf { it.isNotBlank() }?.let { Text("🪴 $it", style = MaterialTheme.typography.bodySmall) }
+        photo.repottingTip?.takeIf { it.isNotBlank() }?.let { Text("🌱 $it", style = MaterialTheme.typography.bodySmall) }
     }
 }

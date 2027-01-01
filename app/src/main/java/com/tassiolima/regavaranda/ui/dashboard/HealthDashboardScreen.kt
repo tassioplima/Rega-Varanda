@@ -45,7 +45,7 @@ fun HealthDashboardContent(
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Text("Saúde das plantas", style = MaterialTheme.typography.headlineLarge) }
+            item { Text("Saúde das plantas", style = MaterialTheme.typography.headlineMedium) }
 
             if (summaries == null) return@LazyColumn
             if (summaries.isEmpty()) {
@@ -77,7 +77,7 @@ private fun PlantHealthCard(summary: PlantHealthSummary, onOpenPlant: (Long) -> 
                         ?: if (summary.latestPhoto != null) "Aguardando avaliação" else "Sem fotos ainda",
                     style = MaterialTheme.typography.bodyMedium
                 )
-                SupportingText(trendLabel(summary.trend))
+                if (summary.latestPhoto != null) SupportingText(trendLabel(summary.trend))
             }
         }
     }

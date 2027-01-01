@@ -158,7 +158,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 // Previsão de ontem não serve; sem a de hoje os planos usam o intervalo-base.
                 weatherFlow.value = weatherRepo.cachedToday()
-                errorFlow.value = "Sem previsão do tempo agora. Verifique a conexão."
+                // Atualização automática que falha com uma previsão de hoje já na tela não precisa de aviso.
+                if (forceRefresh || weatherFlow.value == null) {
+                    errorFlow.value = "Sem previsão do tempo agora. Verifique a conexão."
+                }
             } finally {
                 refreshingFlow.value = false
             }

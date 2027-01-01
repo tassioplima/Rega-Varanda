@@ -133,7 +133,7 @@ fun VarandaSettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Text("Ajustes", style = MaterialTheme.typography.headlineLarge) }
+            item { Text("Ajustes", style = MaterialTheme.typography.headlineMedium) }
 
             item {
                 SectionCard(

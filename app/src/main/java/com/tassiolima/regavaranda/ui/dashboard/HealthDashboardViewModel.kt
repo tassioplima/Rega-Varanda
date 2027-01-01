@@ -40,7 +40,7 @@ class HealthDashboardViewModel(application: Application) : AndroidViewModel(appl
                 currentHealth = currentHealth,
                 trend = computeTrend(plantPhotosDesc)
             )
-        }.sortedBy { it.currentHealth?.score ?: -1 }
+        }.sortedBy { it.currentHealth?.score ?: Int.MAX_VALUE }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun computeTrend(photosDesc: List<PlantPhotoEntity>): HealthTrend {

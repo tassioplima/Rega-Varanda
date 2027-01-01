@@ -18,7 +18,7 @@ enum class PlantCategory(
 ) {
     CACTO_SUCULENTA(
         label = "Cacto / Suculenta",
-        emoji = "🪴",
+        emoji = "🌵",
         baseWateringDays = 12,
         fertilizingDays = 60,
         sunNeed = SunNeed.SOL_PLENO,

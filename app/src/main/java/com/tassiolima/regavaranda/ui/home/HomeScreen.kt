@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeviceThermostat
-import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Flare
 import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
@@ -277,7 +277,7 @@ private fun Header(dueCount: Int, hasPlants: Boolean) {
                 dueCount == 0 -> stringResource(R.string.home_all_watered)
                 else -> pluralStringResource(R.plurals.home_due_count, dueCount, dueCount)
             },
-            style = MaterialTheme.typography.headlineLarge
+            style = MaterialTheme.typography.headlineMedium
         )
     }
 }
@@ -294,7 +294,7 @@ private fun WeatherCard(weather: WeatherSnapshot, sun: SunExposure) {
             )
             Metric(Icons.Filled.WbSunny, "${sun.estimatedSunHours.roundToInt()}h", "sol direto", Modifier.weight(1f))
             Metric(Icons.Filled.Umbrella, "${weather.precipitationProbabilityMax}%", "chuva", Modifier.weight(1f))
-            Metric(Icons.Filled.LightMode, "${weather.uvIndexMax.roundToInt()}", "índice UV", Modifier.weight(1f))
+            Metric(Icons.Filled.Flare, "${weather.uvIndexMax.roundToInt()}", "índice UV", Modifier.weight(1f))
         }
     }
 }
@@ -323,7 +323,7 @@ private fun EmptyGardenCard(onAddPlant: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("🪴", style = MaterialTheme.typography.displayLarge)
+            Text("🌱", style = MaterialTheme.typography.displayLarge)
             Text(
                 stringResource(R.string.home_empty_title),
                 style = MaterialTheme.typography.titleLarge,
