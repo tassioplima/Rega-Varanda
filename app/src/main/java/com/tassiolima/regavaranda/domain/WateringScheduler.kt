@@ -20,20 +20,62 @@ data class WateringStatus(
     val isDueNow: Boolean,
     val timesRemainingToday: Int,
     val daysUntilNext: Int,
-    /** Timestamp exato da próxima rega prevista, para exibir um countdown preciso. Nulo quando já está vencida. */
-    val nextDueAtMillis: Long? = null
+    /** Manhã do dia da próxima rega prevista. Nulo quando já está vencida. */
+    val nextDueAtMillis: Long? = null,
+    /** A chuva foi a "rega" mais recente desta planta externa — não precisa regar agora. */
+    val wateredByRain: Boolean = false
 )
 
 object WateringScheduler {
 
+    /**
+     * Chuva mínima acumulada nas últimas 24h para contar como uma rega de verdade numa
+     * planta externa. Abaixo disso (garoa) a terra mal molha e a rega normal continua valendo.
+     */
+    const val RAIN_SOAK_MM = 2.0
+
+    /**
+     * Momento da chuva mais recente que regou esta planta externa: a das últimas 24h da previsão ou,
+     * passado esse prazo, a que já estava guardada na planta. Plantas internas: sempre null.
+     */
+    fun rainWateringAt(plant: PlantEntity, weather: WeatherSnapshot, nowMillis: Long): Long? {
+        if (!plant.isOutdoor) return null
+        val recent = weather.lastRainAtMillis?.takeIf {
+            weather.rainLast24hMm >= RAIN_SOAK_MM && isWithinLastDay(it, nowMillis)
+        }
+        return listOfNotNull(recent, plant.lastRainAt).maxOrNull()
+    }
+
+    private fun isWithinLastDay(millis: Long, nowMillis: Long) =
+        millis <= nowMillis && nowMillis - millis <= MILLIS_PER_DAY
+
+    /** Intervalo de rega da planta antes de qualquer ajuste pelo clima do dia. */
+    fun baseIntervalDays(plant: PlantEntity): Int = resolveBaseInterval(plant).first
+
     /** Prioridade do intervalo-base: ajuste manual do usuário > espécie identificada pela IA > padrão da categoria. */
     private fun resolveBaseInterval(plant: PlantEntity): Pair<Int, BaseIntervalSource> = when {
-        plant.customIntervalDays != null -> plant.customIntervalDays to BaseIntervalSource.MANUAL
+        plant.customIntervalDays != null && plant.customIntervalDays > 0 -> plant.customIntervalDays to BaseIntervalSource.MANUAL
         plant.aiWateringIntervalDays != null -> plant.aiWateringIntervalDays to BaseIntervalSource.AI_IDENTIFIED
         else -> plant.category.baseWateringDays to BaseIntervalSource.CATEGORY_DEFAULT
     }
 
     fun computePlan(
+        plant: PlantEntity,
+        weather: WeatherSnapshot,
+        estimatedSunHours: Double,
+        nowMillis: Long = System.currentTimeMillis()
+    ): WateringPlan {
+        val plan = computeWeatherPlan(plant, weather, estimatedSunHours)
+        val rainAt = rainWateringAt(plant, weather, nowMillis) ?: return plan
+        if (rainAt <= (plant.lastWateredAt ?: 0L) || !isWithinLastDay(rainAt, nowMillis)) return plan
+        val days = plan.intervalDays.coerceAtLeast(1)
+        return plan.copy(
+            reason = "🌧️ Choveu ~${weather.rainLast24hMm.roundToInt()} mm nas últimas 24h — a chuva já regou " +
+                "esta planta externa. Próxima rega contada a partir da chuva (${everyDays(days)})."
+        )
+    }
+
+    private fun computeWeatherPlan(
         plant: PlantEntity,
         weather: WeatherSnapshot,
         estimatedSunHours: Double
@@ -71,22 +113,38 @@ object WateringScheduler {
             val days = interval.roundToInt().coerceAtLeast(1)
             val reason = when {
                 weather.precipitationProbabilityMax >= 60 ->
-                    "Boa chance de chuva hoje (${weather.precipitationProbabilityMax}%) — intervalo esticado para $days dia(s)$sourceLabel."
+                    "Boa chance de chuva hoje (${weather.precipitationProbabilityMax}%) — intervalo esticado para ${formatDays(days)}$sourceLabel."
                 warmAndSunny ->
-                    "Dia quente e com sol — regue a cada $days dia(s)$sourceLabel enquanto durar esse tempo."
+                    "Dia quente e com sol — regue ${everyDays(days)}$sourceLabel enquanto durar esse tempo."
                 else ->
-                    "Regue a cada $days dia(s)$sourceLabel."
+                    "Regue ${everyDays(days)}$sourceLabel."
             }
             WateringPlan(timesPerDay = 1, intervalDays = days, reason = reason, baseIntervalSource = source)
         }
     }
 
-    fun computeStatus(plan: WateringPlan, plant: PlantEntity, nowMillis: Long): WateringStatus {
-        val todayEpochDay = DateUtils.todayEpochDay()
-        val lastWateredAt = plant.lastWateredAt
+    /**
+     * @param rainWateredAt momento em que a chuva "regou" a planta (ver [rainWateringAt]);
+     * quando é mais recente que a última rega manual, conta como a última rega.
+     */
+    fun computeStatus(
+        plan: WateringPlan,
+        plant: PlantEntity,
+        nowMillis: Long,
+        rainWateredAt: Long? = null
+    ): WateringStatus {
+        val todayEpochDay = DateUtils.epochDayOf(nowMillis)
+        val manualWateredAt = plant.lastWateredAt
+        val byRain = rainWateredAt != null && (manualWateredAt == null || rainWateredAt > manualWateredAt)
+        val lastWateredAt = if (byRain) rainWateredAt else manualWateredAt
 
         if (lastWateredAt == null) {
             return WateringStatus(isDueNow = true, timesRemainingToday = plan.timesPerDay, daysUntilNext = 0)
+        }
+
+        if (byRain && plan.timesPerDay >= 2 && isWithinLastDay(lastWateredAt, nowMillis)) {
+            // Dia de calor que pediria 2-3 regas, mas uma chuva boa nas últimas 24h já encharcou a terra.
+            return WateringStatus(isDueNow = false, timesRemainingToday = 0, daysUntilNext = 0, wateredByRain = true)
         }
 
         if (plan.timesPerDay >= 2) {
@@ -95,34 +153,27 @@ object WateringScheduler {
             return WateringStatus(isDueNow = remaining > 0, timesRemainingToday = remaining, daysUntilNext = 0)
         }
 
-        val nextDueAtMillis = lastWateredAt + plan.intervalDays * MILLIS_PER_DAY
+        // Conta dias de calendário, não períodos de 24h: uma planta regada ontem às 9h já precisa
+        // estar "vencida" no lembrete das 7h de hoje, senão o aviso só sairia no dia seguinte.
         val lastWateredDay = DateUtils.epochDayOf(lastWateredAt)
         val daysSince = (todayEpochDay - lastWateredDay).toInt()
-        val isDue = nowMillis >= nextDueAtMillis
+        val isDue = daysSince >= plan.intervalDays
+        val nextDueAtMillis = DateUtils.morningOf(lastWateredDay + plan.intervalDays)
         val daysUntilNext = (plan.intervalDays - daysSince).coerceAtLeast(0)
         return WateringStatus(
             isDueNow = isDue,
             timesRemainingToday = if (isDue) 1 else 0,
             daysUntilNext = daysUntilNext,
-            nextDueAtMillis = if (isDue) null else nextDueAtMillis
+            nextDueAtMillis = if (isDue) null else nextDueAtMillis,
+            wateredByRain = byRain && !isDue
         )
     }
 
-    /** Formata o tempo restante até a próxima rega em algo como "2 dias e 5h" ou "8h" ou "42min". */
-    fun formatCountdown(remainingMillis: Long): String {
-        if (remainingMillis <= 0) return "agora"
-        val totalMinutes = remainingMillis / 60_000L
-        val days = totalMinutes / (24 * 60)
-        val hours = (totalMinutes % (24 * 60)) / 60
-        val minutes = totalMinutes % 60
+    /** "1 dia" ou "3 dias". */
+    fun formatDays(days: Int): String = if (days == 1) "1 dia" else "$days dias"
 
-        return when {
-            days > 0 && hours > 0 -> "${days}d ${hours}h"
-            days > 0 -> "${days}d"
-            hours > 0 -> "${hours}h"
-            else -> "${minutes}min"
-        }
-    }
+    /** "todos os dias" ou "a cada 3 dias". */
+    fun everyDays(days: Int): String = if (days == 1) "todos os dias" else "a cada $days dias"
 
     /**
      * Compara a frequência real de regas dos últimos 7 dias com o intervalo recomendado
@@ -141,7 +192,7 @@ object WateringScheduler {
         val expectedCount = (windowDays / plan.intervalDays).coerceAtLeast(1.0)
         return if (recentCount >= expectedCount * 2.0) {
             "💧⚠️ Você regou esta planta $recentCount vezes nos últimos 7 dias — bem mais frequente que o " +
-                "recomendado (a cada ${plan.intervalDays} dia(s)). Regar demais pode causar apodrecimento das raízes."
+                "recomendado (${everyDays(plan.intervalDays)}). Regar demais pode causar apodrecimento das raízes."
         } else null
     }
 

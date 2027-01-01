@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import com.tassiolima.regavaranda.data.local.AnalysisStatus
 import com.tassiolima.regavaranda.data.model.HealthState
 import com.tassiolima.regavaranda.di.ServiceLocator
+import com.tassiolima.regavaranda.domain.WateringScheduler
 import kotlinx.coroutines.flow.first
 
 class WeeklySummaryWorker(
@@ -28,7 +29,12 @@ class WeeklySummaryWorker(
             val plantsWateredThisWeek = wateringLog.map { it.plantId }.toSet()
 
             val neglected = plants
-                .filter { plant -> plant.lastWateredAt == null || plant.lastWateredAt < weekAgo }
+                .filter { plant ->
+                    // Um cacto de 12 em 12 dias não está esquecido só porque passou uma semana.
+                    val toleranceDays = maxOf(7, WateringScheduler.baseIntervalDays(plant) + 1)
+                    val lastWater = listOfNotNull(plant.lastWateredAt, plant.lastRainAt).maxOrNull() ?: plant.createdAt
+                    lastWater < now - toleranceDays * 24L * 60 * 60 * 1000
+                }
                 .map { it.name }
 
             val allPhotos = photoRepo.observeAll().first()
@@ -43,11 +49,11 @@ class WeeklySummaryWorker(
             val title = "🗓️ Resumo semanal das plantas"
             val text = buildString {
                 append(
-                    "${wateringLog.size} rega(s) em ${plantsWateredThisWeek.size} de " +
-                        "${plants.size} planta(s) nos últimos 7 dias."
+                    "Regas nos últimos 7 dias: ${wateringLog.size}, em ${plantsWateredThisWeek.size} " +
+                        "de ${plants.size} plantas."
                 )
                 if (neglected.isNotEmpty()) {
-                    append(" ⚠️ Sem rega há mais de uma semana: ${neglected.joinToString(", ")}.")
+                    append(" ⚠️ Com a rega atrasada: ${neglected.joinToString(", ")}.")
                 }
                 if (concerning.isNotEmpty()) {
                     append(" 🩺 Precisam de atenção: ${concerning.joinToString(", ")}.")

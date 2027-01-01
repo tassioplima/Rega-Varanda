@@ -64,7 +64,7 @@ fun PlantChatScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Chat: ${plant?.name ?: "planta"}") },
+                title = { Text(plant?.name ?: "Conversa") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")

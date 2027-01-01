@@ -5,6 +5,7 @@ import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.tassiolima.regavaranda.util.DateUtils
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
@@ -27,7 +28,7 @@ object ReminderScheduler {
         // instalou uma versão anterior e ainda tem esse worker antigo agendado (KEEP não
         // o tocaria sozinho, então ficaria rodando para sempre em paralelo ao novo).
         WorkManager.getInstance(context).cancelUniqueWork("watering_check_afternoon")
-        scheduleDailyCheck(context, uniqueName = "watering_check_morning", hour = 7, onlyDoubleWatering = false)
+        scheduleDailyCheck(context, uniqueName = "watering_check_morning", hour = DateUtils.MORNING_HOUR, onlyDoubleWatering = false)
         scheduleDailyCheck(context, uniqueName = "watering_check_evening", hour = 18, onlyDoubleWatering = true)
 
         NotificationHelper.ensureWeeklyChannel(context)

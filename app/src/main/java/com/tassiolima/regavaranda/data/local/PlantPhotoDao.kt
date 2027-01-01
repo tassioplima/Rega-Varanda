@@ -18,6 +18,13 @@ interface PlantPhotoDao {
     @Query("SELECT * FROM plant_photos WHERE id = :id")
     suspend fun getById(id: Long): PlantPhotoEntity?
 
+    /** Análises que ficaram no meio do caminho porque o app foi encerrado: libera o "Tentar novamente". */
+    @Query(
+        "UPDATE plant_photos SET analysisStatus = 'FAILED', diagnosis = 'a análise foi interrompida' " +
+            "WHERE analysisStatus IN ('PENDING', 'ANALYZING')"
+    )
+    suspend fun failInterruptedAnalyses()
+
     @Insert
     suspend fun insert(photo: PlantPhotoEntity): Long
 

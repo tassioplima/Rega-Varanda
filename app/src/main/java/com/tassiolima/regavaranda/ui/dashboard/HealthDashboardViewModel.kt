@@ -26,7 +26,7 @@ class HealthDashboardViewModel(application: Application) : AndroidViewModel(appl
     private val plantRepo = ServiceLocator.plantRepository(application)
     private val photoRepo = ServiceLocator.plantPhotoRepository(application)
 
-    val summaries: StateFlow<List<PlantHealthSummary>> = combine(
+    val summaries: StateFlow<List<PlantHealthSummary>?> = combine(
         plantRepo.observePlants(),
         photoRepo.observeAll()
     ) { plants, photos ->
@@ -40,8 +40,8 @@ class HealthDashboardViewModel(application: Application) : AndroidViewModel(appl
                 currentHealth = currentHealth,
                 trend = computeTrend(plantPhotosDesc)
             )
-        }.sortedBy { it.currentHealth?.score ?: -1 }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.sortedBy { it.currentHealth?.score ?: Int.MAX_VALUE }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun computeTrend(photosDesc: List<PlantPhotoEntity>): HealthTrend {
         val scores = photosDesc.mapNotNull { (it.confirmedHealth ?: it.aiSuggestedHealth)?.score }

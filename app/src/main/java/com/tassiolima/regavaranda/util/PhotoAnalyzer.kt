@@ -24,18 +24,19 @@ class PhotoAnalyzer(context: Context) {
     private val photoRepo = ServiceLocator.plantPhotoRepository(context)
     private val apiKeyRepo = ServiceLocator.apiKeyRepository(context)
 
-    suspend fun analyze(photoId: Long) {
-        val photo = photoRepo.getById(photoId) ?: return
-        val plant = plantRepo.getPlant(photo.plantId) ?: return
+    /** Devolve true se a IA respondeu e o resultado foi aplicado. */
+    suspend fun analyze(photoId: Long): Boolean {
+        val photo = photoRepo.getById(photoId) ?: return false
+        val plant = plantRepo.getPlant(photo.plantId) ?: return false
         val provider = apiKeyRepo.getSelectedProvider()
         val apiKey = apiKeyRepo.getKey(provider)
         if (apiKey.isNullOrBlank()) {
             photoRepo.update(photo.copy(analysisStatus = AnalysisStatus.NO_API_KEY))
-            return
+            return false
         }
 
         photoRepo.update(photo.copy(analysisStatus = AnalysisStatus.ANALYZING))
-        try {
+        return try {
             val base64 = withContext(Dispatchers.IO) { ImageUtils.toBase64Jpeg(File(photo.filePath)) }
             val historySummary = buildHistorySummary(plant.id, excludingPhotoId = photo.id)
             val visionClient = ServiceLocator.visionClientFor(provider)
@@ -76,10 +77,18 @@ class PhotoAnalyzer(context: Context) {
                     )
                 )
             }
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            photoRepo.update(photo.copy(analysisStatus = AnalysisStatus.FAILED, diagnosis = e.message))
+            // Falha ao refazer uma análise que já existia: mantém o diagnóstico anterior.
+            val restored = if (photo.analysisStatus == AnalysisStatus.DONE) {
+                photo
+            } else {
+                photo.copy(analysisStatus = AnalysisStatus.FAILED, diagnosis = e.message)
+            }
+            photoRepo.update(restored)
+            false
         }
     }
 
@@ -97,8 +106,7 @@ class PhotoAnalyzer(context: Context) {
                 .filter { it.analysisStatus == AnalysisStatus.DONE }
                 .maxByOrNull { it.takenAt }
             if (latestAnalyzed != null) {
-                analyze(latestAnalyzed.id)
-                processed++
+                if (analyze(latestAnalyzed.id)) processed++
             }
             onProgress(index + 1, plants.size)
         }

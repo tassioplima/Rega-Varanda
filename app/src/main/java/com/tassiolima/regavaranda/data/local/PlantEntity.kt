@@ -26,5 +26,9 @@ data class PlantEntity(
     val aiWateringIntervalDays: Int? = null,
     /** Última leitura do medidor de umidade do solo (escala 1-10, 1=seco/10=molhado). */
     val soilMoistureLevel: Int? = null,
-    val soilMoistureReadingAt: Long? = null
+    val soilMoistureReadingAt: Long? = null,
+    /** Planta externa (a céu aberto, pega chuva): quando chove o suficiente, a chuva conta como rega. */
+    val isOutdoor: Boolean = false,
+    /** Última chuva que molhou de verdade esta planta externa. Guardada para continuar valendo após 24h. */
+    val lastRainAt: Long? = null
 )

@@ -22,7 +22,8 @@ private fun testPlant(
     waterCountToday: Int = 0,
     waterCountDayEpoch: Long = 0,
     soilMoistureLevel: Int? = null,
-    soilMoistureReadingAt: Long? = null
+    soilMoistureReadingAt: Long? = null,
+    isOutdoor: Boolean = false
 ) = PlantEntity(
     name = "Planta teste",
     category = category,
@@ -33,19 +34,24 @@ private fun testPlant(
     waterCountDayEpoch = waterCountDayEpoch,
     aiWateringIntervalDays = aiWateringIntervalDays,
     soilMoistureLevel = soilMoistureLevel,
-    soilMoistureReadingAt = soilMoistureReadingAt
+    soilMoistureReadingAt = soilMoistureReadingAt,
+    isOutdoor = isOutdoor
 )
 
 private fun weather(
     maxTempC: Double = 22.0,
-    precipitationProbabilityMax: Int = 0
+    precipitationProbabilityMax: Int = 0,
+    rainLast24hMm: Double = 0.0,
+    lastRainAtMillis: Long? = null
 ) = WeatherSnapshot(
     maxTempC = maxTempC,
     minTempC = maxTempC - 8,
     uvIndexMax = 5.0,
     precipitationProbabilityMax = precipitationProbabilityMax,
     daylightHours = 12.0,
-    sunshineFraction = 0.8
+    sunshineFraction = 0.8,
+    rainLast24hMm = rainLast24hMm,
+    lastRainAtMillis = lastRainAtMillis
 )
 
 class WateringSchedulerTest {
@@ -166,13 +172,34 @@ class WateringSchedulerTest {
     }
 
     @Test
-    fun `formatCountdown formats minutes, hours and days`() {
-        assertEquals("agora", WateringScheduler.formatCountdown(0))
-        assertEquals("agora", WateringScheduler.formatCountdown(-1000))
-        assertEquals("45min", WateringScheduler.formatCountdown(45 * 60_000L))
-        assertEquals("3h", WateringScheduler.formatCountdown(3 * 60 * 60_000L))
-        assertEquals("2d", WateringScheduler.formatCountdown(2 * DAY_MILLIS))
-        assertEquals("2d 5h", WateringScheduler.formatCountdown(2 * DAY_MILLIS + 5 * 60 * 60_000L))
+    fun `plant watered yesterday after 7h is already due at the 7h reminder`() {
+        val today = java.time.LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        fun at(date: java.time.LocalDate, hour: Int) = date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        val plant = testPlant(customIntervalDays = 1, lastWateredAt = at(today.minusDays(1), 9))
+        val now = at(today, 7)
+        val plan = WateringScheduler.computePlan(plant, weather(), estimatedSunHours = 2.0, nowMillis = now)
+
+        assertTrue(WateringScheduler.computeStatus(plan, plant, now).isDueNow)
+        assertFalse(WateringScheduler.computeStatus(plan, plant, at(today.minusDays(1), 22)).isDueNow)
+    }
+
+    @Test
+    fun `zero as manual interval falls back to the category`() {
+        val plant = testPlant(category = PlantCategory.FOLHAGEM_TROPICAL, customIntervalDays = 0)
+        assertEquals(4, WateringScheduler.baseIntervalDays(plant))
+    }
+
+    @Test
+    fun `stored rain keeps counting after the 24h forecast window`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(customIntervalDays = 4, lastWateredAt = now - 10 * DAY_MILLIS, isOutdoor = true)
+            .copy(lastRainAt = now - 2 * DAY_MILLIS)
+
+        val status = planAndStatus(plant, weather(), now)
+        assertFalse(status.isDueNow)
+        assertTrue(status.wateredByRain)
+        assertTrue(planAndStatus(plant.copy(lastRainAt = now - 5 * DAY_MILLIS), weather(), now).isDueNow)
     }
 
     @Test
@@ -243,5 +270,86 @@ class WateringSchedulerTest {
 
         assertNotNull(feedback)
         assertTrue(feedback!!.message.contains("há 5 dias"))
+    }
+
+    // --- Chuva rega plantas externas ---
+
+    private fun planAndStatus(plant: PlantEntity, w: WeatherSnapshot, now: Long, sunHours: Double = 3.0): WateringStatus {
+        val plan = WateringScheduler.computePlan(plant, w, sunHours, now)
+        val rainAt = WateringScheduler.rainWateringAt(plant, w, now)
+        return WateringScheduler.computeStatus(plan, plant, now, rainAt)
+    }
+
+    @Test
+    fun `outdoor plant is not due after enough rain`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(lastWateredAt = now - 10 * DAY_MILLIS, isOutdoor = true)
+        val w = weather(rainLast24hMm = 8.0, lastRainAtMillis = now - 2 * 3_600_000L)
+
+        val status = planAndStatus(plant, w, now)
+
+        assertFalse(status.isDueNow)
+        assertTrue(status.wateredByRain)
+        assertNotNull(status.nextDueAtMillis)
+        assertTrue(WateringScheduler.computePlan(plant, w, 3.0, now).reason.contains("chuva já regou"))
+    }
+
+    @Test
+    fun `indoor plant still needs water even when it rained`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(lastWateredAt = now - 10 * DAY_MILLIS, isOutdoor = false)
+        val w = weather(rainLast24hMm = 8.0, lastRainAtMillis = now - 2 * 3_600_000L)
+
+        val status = planAndStatus(plant, w, now)
+
+        assertTrue(status.isDueNow)
+        assertFalse(status.wateredByRain)
+    }
+
+    @Test
+    fun `light drizzle does not count as watering an outdoor plant`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(lastWateredAt = now - 10 * DAY_MILLIS, isOutdoor = true)
+        val w = weather(rainLast24hMm = 0.5, lastRainAtMillis = now - 3_600_000L)
+
+        assertNull(WateringScheduler.rainWateringAt(plant, w, now))
+        assertTrue(planAndStatus(plant, w, now).isDueNow)
+    }
+
+    @Test
+    fun `outdoor plant never watered is covered by rain`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(lastWateredAt = null, isOutdoor = true)
+        val w = weather(rainLast24hMm = 5.0, lastRainAtMillis = now - 3_600_000L)
+
+        val status = planAndStatus(plant, w, now)
+
+        assertFalse(status.isDueNow)
+        assertTrue(status.wateredByRain)
+    }
+
+    @Test
+    fun `manual watering after the rain wins over rain`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(lastWateredAt = now - 3_600_000L, isOutdoor = true)
+        val w = weather(rainLast24hMm = 5.0, lastRainAtMillis = now - 5 * 3_600_000L)
+
+        val status = planAndStatus(plant, w, now)
+
+        assertFalse(status.isDueNow)
+        assertFalse(status.wateredByRain)
+    }
+
+    @Test
+    fun `rain skips double watering on a hot day for outdoor plants`() {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(lastWateredAt = now - DAY_MILLIS, isOutdoor = true)
+        val w = weather(maxTempC = 34.0, rainLast24hMm = 10.0, lastRainAtMillis = now - 3_600_000L)
+
+        val status = planAndStatus(plant, w, now, sunHours = 8.0)
+
+        assertFalse(status.isDueNow)
+        assertEquals(0, status.timesRemainingToday)
+        assertTrue(status.wateredByRain)
     }
 }

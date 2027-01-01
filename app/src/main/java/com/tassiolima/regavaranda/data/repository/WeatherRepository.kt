@@ -28,6 +28,13 @@ class WeatherRepository(
         return client.fetchToday(latitude, longitude).also { writeCache(latitude, longitude, it) }
     }
 
+    /** Última previsão de hoje, de qualquer local e sem rede: para a tela abrir já preenchida. */
+    fun cachedToday(): WeatherSnapshot? {
+        if (prefs.getLong(KEY_EPOCH_DAY, -1) != DateUtils.todayEpochDay()) return null
+        val json = prefs.getString(KEY_SNAPSHOT, null) ?: return null
+        return runCatching { fromJson(JSONObject(json)) }.getOrNull()
+    }
+
     private fun readCache(latitude: Double, longitude: Double): WeatherSnapshot? {
         val json = prefs.getString(KEY_SNAPSHOT, null) ?: return null
         val cachedEpochDay = prefs.getLong(KEY_EPOCH_DAY, -1)
@@ -62,6 +69,8 @@ class WeatherRepository(
         put("precipitationProbabilityMax", s.precipitationProbabilityMax)
         put("daylightHours", s.daylightHours)
         put("sunshineFraction", s.sunshineFraction)
+        put("rainLast24hMm", s.rainLast24hMm)
+        put("lastRainAtMillis", s.lastRainAtMillis ?: JSONObject.NULL)
     }
 
     private fun fromJson(json: JSONObject) = WeatherSnapshot(
@@ -70,7 +79,9 @@ class WeatherRepository(
         uvIndexMax = json.getDouble("uvIndexMax"),
         precipitationProbabilityMax = json.getInt("precipitationProbabilityMax"),
         daylightHours = json.getDouble("daylightHours"),
-        sunshineFraction = json.getDouble("sunshineFraction")
+        sunshineFraction = json.getDouble("sunshineFraction"),
+        rainLast24hMm = json.optDouble("rainLast24hMm", 0.0),
+        lastRainAtMillis = if (json.isNull("lastRainAtMillis")) null else json.optLong("lastRainAtMillis")
     )
 
     companion object {

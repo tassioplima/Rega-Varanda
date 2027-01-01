@@ -43,7 +43,7 @@ object ImageUtils {
             )
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-        val original = BitmapFactory.decodeFile(file.absolutePath) ?: return
+        val original = decodeDownsampled(file) ?: return
         val rotated = rotateIfNeeded(original, orientation)
         val scaled = scaleDown(rotated)
 
@@ -54,6 +54,15 @@ object ImageUtils {
         if (scaled !== original) original.recycle()
         if (rotated !== original && rotated !== scaled) rotated.recycle()
         scaled.recycle()
+    }
+
+    /** Câmeras de 50 MP+ gerariam um bitmap de centenas de MB: lê já reduzido, perto do tamanho final. */
+    private fun decodeDownsampled(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_DIMENSION) sample *= 2
+        return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     fun toBase64Jpeg(file: File): String {

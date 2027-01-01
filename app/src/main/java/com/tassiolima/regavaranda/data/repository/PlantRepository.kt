@@ -4,8 +4,13 @@ import com.tassiolima.regavaranda.data.local.PlantDao
 import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.local.WateringLogDao
 import com.tassiolima.regavaranda.data.local.WateringLogEntity
+import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
+import com.tassiolima.regavaranda.domain.WateringScheduler
 import com.tassiolima.regavaranda.util.DateUtils
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class PlantRepository(
     private val dao: PlantDao,
@@ -35,40 +40,56 @@ class PlantRepository(
     suspend fun insertWateringLogEntry(plantId: Long, wateredAt: Long) =
         wateringLogDao.insert(WateringLogEntity(plantId = plantId, wateredAt = wateredAt))
 
-    suspend fun markWatered(plant: PlantEntity, nowMillis: Long, todayEpochDay: Long) {
-        val isSameDay = plant.waterCountDayEpoch == todayEpochDay
-        val updated = plant.copy(
-            lastWateredAt = nowMillis,
-            waterCountToday = if (isSameDay) plant.waterCountToday + 1 else 1,
-            waterCountDayEpoch = todayEpochDay
-        )
-        dao.update(updated)
-        wateringLogDao.insert(WateringLogEntity(plantId = plant.id, wateredAt = nowMillis))
+    /**
+     * Os registros abaixo releem a planta do banco antes de gravar: a cópia que está na tela pode
+     * estar desatualizada (toque duplo, foto em análise) e sobrescreveria campos mais novos.
+     */
+    private val writeLock = Mutex()
+
+    private suspend fun updateFresh(plantId: Long, change: (PlantEntity) -> PlantEntity) {
+        dao.getById(plantId)?.let { dao.update(change(it)) }
+    }
+
+    suspend fun markWatered(plantId: Long, nowMillis: Long) = writeLock.withLock {
+        val today = DateUtils.epochDayOf(nowMillis)
+        updateFresh(plantId) { plant ->
+            plant.copy(
+                lastWateredAt = nowMillis,
+                waterCountToday = if (plant.waterCountDayEpoch == today) plant.waterCountToday + 1 else 1,
+                waterCountDayEpoch = today
+            )
+        }
+        wateringLogDao.insert(WateringLogEntity(plantId = plantId, wateredAt = nowMillis))
     }
 
     /** Desfaz a última rega registrada (útil quando o usuário toca "Reguei agora" sem querer). */
-    suspend fun undoLastWatering(plant: PlantEntity, todayEpochDay: Long) {
-        val latest = wateringLogDao.getLatest(plant.id) ?: return
-        wateringLogDao.delete(latest)
-
-        val remaining = wateringLogDao.getForPlant(plant.id)
-        val newLast = remaining.firstOrNull()
-        val newCountToday = remaining.count { DateUtils.epochDayOf(it.wateredAt) == todayEpochDay }
-
-        dao.update(
-            plant.copy(
-                lastWateredAt = newLast?.wateredAt,
-                waterCountToday = newCountToday,
-                waterCountDayEpoch = todayEpochDay
-            )
-        )
+    suspend fun undoLastWatering(plantId: Long, todayEpochDay: Long) = writeLock.withLock {
+        wateringLogDao.getLatest(plantId)?.let { latest ->
+            wateringLogDao.delete(latest)
+            val remaining = wateringLogDao.getForPlant(plantId)
+            updateFresh(plantId) { plant ->
+                plant.copy(
+                    lastWateredAt = remaining.firstOrNull()?.wateredAt,
+                    waterCountToday = remaining.count { DateUtils.epochDayOf(it.wateredAt) == todayEpochDay },
+                    waterCountDayEpoch = todayEpochDay
+                )
+            }
+        }
     }
 
-    suspend fun markFertilized(plant: PlantEntity, nowMillis: Long) {
-        dao.update(plant.copy(lastFertilizedAt = nowMillis))
+    suspend fun markFertilized(plantId: Long, nowMillis: Long) = writeLock.withLock {
+        updateFresh(plantId) { it.copy(lastFertilizedAt = nowMillis) }
     }
 
-    suspend fun recordMoistureReading(plant: PlantEntity, level: Int, nowMillis: Long) {
-        dao.update(plant.copy(soilMoistureLevel = level, soilMoistureReadingAt = nowMillis))
+    suspend fun recordMoistureReading(plantId: Long, level: Int, nowMillis: Long) = writeLock.withLock {
+        updateFresh(plantId) { it.copy(soilMoistureLevel = level, soilMoistureReadingAt = nowMillis) }
+    }
+
+    /** Guarda a chuva que regou as plantas externas, para ela continuar valendo depois das 24h da previsão. */
+    suspend fun recordRain(weather: WeatherSnapshot, nowMillis: Long) = writeLock.withLock {
+        dao.observeAll().first().forEach { plant ->
+            val rainAt = WateringScheduler.rainWateringAt(plant, weather, nowMillis)
+            if (rainAt != null && rainAt != plant.lastRainAt) dao.update(plant.copy(lastRainAt = rainAt))
+        }
     }
 }

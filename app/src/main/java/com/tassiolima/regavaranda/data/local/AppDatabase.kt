@@ -8,7 +8,7 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [PlantEntity::class, PlantPhotoEntity::class, ChatMessageEntity::class, WateringLogEntity::class],
-    version = 8,
+    version = 10,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
