@@ -35,9 +35,6 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Build APK
-        run: ./gradlew assembleDebug --stacktrace
-
       - name: Resolve tag and version name
         id: version
         run: |
@@ -49,10 +46,31 @@ jobs:
             echo "name=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
           fi
 
+      # Nunca publica com chave temporária: o APK não atualizaria o app já instalado.
+      - name: Load signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Cadastre os secrets SIGNING_KEYSTORE_BASE64 e SIGNING_PASSWORD em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build APK
+        env:
+          SIGNING_KEYSTORE: ${{ runner.temp }}/release.jks
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          APP_VERSION_NAME: ${{ steps.version.outputs.name }}
+          # Somado a 100 para ficar acima do 1 usado até a versão 0.5.1.
+          RUN_NUMBER: ${{ github.run_number }}
+        run: APP_VERSION_CODE=$((100 + RUN_NUMBER)) ./gradlew assembleRelease --stacktrace
+
       - name: Rename APK for release
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/debug/app-debug.apk "release/RegaVaranda-${{ steps.version.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "release/RegaVaranda-${{ steps.version.outputs.name }}.apk"
 
       - name: Attach APK to GitHub Release
         uses: softprops/action-gh-release@v2

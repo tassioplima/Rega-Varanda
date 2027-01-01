@@ -87,6 +87,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 > foto pela câmera real, leitura real do sensor de bússola e navegação entre todas
 > as telas.
 
+## Publicar uma versão
+
+Publicar uma release no GitHub gera o APK assinado e anexa nela. O workflow precisa de dois
+secrets em *Settings > Secrets and variables > Actions*:
+
+- `SIGNING_KEYSTORE_BASE64`: o arquivo da chave (alias `regavaranda`) em base64.
+- `SIGNING_PASSWORD`: a senha da chave.
+
+Guarde uma cópia da chave: sem ela, não dá mais para atualizar o app já instalado.
+
 ## Possíveis próximos passos
 
 - Ícone do app é um placeholder simples (vetor de folha); pode ser substituído por uma
