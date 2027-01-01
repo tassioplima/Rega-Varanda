@@ -71,7 +71,7 @@ object WateringScheduler {
         val days = plan.intervalDays.coerceAtLeast(1)
         return plan.copy(
             reason = "🌧️ Choveu ~${weather.rainLast24hMm.roundToInt()} mm nas últimas 24h — a chuva já regou " +
-                "esta planta externa. Próxima rega contada a partir da chuva (a cada ${formatDays(days)})."
+                "esta planta externa. Próxima rega contada a partir da chuva (${everyDays(days)})."
         )
     }
 
@@ -115,9 +115,9 @@ object WateringScheduler {
                 weather.precipitationProbabilityMax >= 60 ->
                     "Boa chance de chuva hoje (${weather.precipitationProbabilityMax}%) — intervalo esticado para ${formatDays(days)}$sourceLabel."
                 warmAndSunny ->
-                    "Dia quente e com sol — regue a cada ${formatDays(days)}$sourceLabel enquanto durar esse tempo."
+                    "Dia quente e com sol — regue ${everyDays(days)}$sourceLabel enquanto durar esse tempo."
                 else ->
-                    "Regue a cada ${formatDays(days)}$sourceLabel."
+                    "Regue ${everyDays(days)}$sourceLabel."
             }
             WateringPlan(timesPerDay = 1, intervalDays = days, reason = reason, baseIntervalSource = source)
         }
@@ -172,6 +172,9 @@ object WateringScheduler {
     /** "1 dia" ou "3 dias". */
     fun formatDays(days: Int): String = if (days == 1) "1 dia" else "$days dias"
 
+    /** "todos os dias" ou "a cada 3 dias". */
+    fun everyDays(days: Int): String = if (days == 1) "todos os dias" else "a cada $days dias"
+
     /**
      * Compara a frequência real de regas dos últimos 7 dias com o intervalo recomendado
      * pelo plano. Se o usuário estiver regando muito mais do que o indicado, devolve um
@@ -189,7 +192,7 @@ object WateringScheduler {
         val expectedCount = (windowDays / plan.intervalDays).coerceAtLeast(1.0)
         return if (recentCount >= expectedCount * 2.0) {
             "💧⚠️ Você regou esta planta $recentCount vezes nos últimos 7 dias — bem mais frequente que o " +
-                "recomendado (a cada ${formatDays(plan.intervalDays)}). Regar demais pode causar apodrecimento das raízes."
+                "recomendado (${everyDays(plan.intervalDays)}). Regar demais pode causar apodrecimento das raízes."
         } else null
     }
 

@@ -337,7 +337,7 @@ private fun FertilizingCard(state: PlantCareState, onFertilize: () -> Unit) {
     AppCard {
         LabeledRow(
             title = if (isDue) "Hora de adubar" else "Adubação",
-            description = "$lastLabel Ideal a cada ${WateringScheduler.formatDays(plant.category.fertilizingDays)}."
+            description = "$lastLabel Ideal ${WateringScheduler.everyDays(plant.category.fertilizingDays)}."
         ) {
             FilledTonalButton(onClick = onFertilize, enabled = last != 0) { Text("Adubei hoje") }
         }
@@ -349,7 +349,7 @@ private fun AboutCard(plant: PlantEntity) {
     SectionCard(title = "${plant.category.emoji} ${plant.category.label}") {
         plant.identifiedSpecies?.takeIf { it.isNotBlank() }?.let { Text("Espécie identificada pela IA: $it", style = MaterialTheme.typography.bodyMedium) }
         plant.aiWateringIntervalDays?.let {
-            Text("Rega recomendada para a espécie: a cada ${WateringScheduler.formatDays(it)}", style = MaterialTheme.typography.bodyMedium)
+            Text("Rega recomendada para a espécie: ${WateringScheduler.everyDays(it)}", style = MaterialTheme.typography.bodyMedium)
         }
         SupportingText(plant.category.careTip)
         if (plant.notes.isNotBlank()) Text("📝 ${plant.notes}", style = MaterialTheme.typography.bodyMedium)
@@ -520,7 +520,7 @@ private fun DoneAnalysisContent(photo: PlantPhotoEntity, onConfirmHealth: (Healt
             Text("🔬 Espécie identificada: $it", style = MaterialTheme.typography.bodySmall)
         }
         photo.recommendedWateringIntervalDays?.let {
-            Text("💧 Intervalo de rega ideal para esta espécie: a cada ${WateringScheduler.formatDays(it)}", style = MaterialTheme.typography.bodySmall)
+            Text("💧 Intervalo de rega ideal para esta espécie: ${WateringScheduler.everyDays(it)}", style = MaterialTheme.typography.bodySmall)
         }
         photo.evolutionNote?.takeIf { it.isNotBlank() }?.let {
             Text(
