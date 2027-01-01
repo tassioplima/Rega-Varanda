@@ -3,7 +3,6 @@ package com.tassiolima.regavaranda.ui.settings
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -155,7 +155,8 @@ fun VarandaSettingsScreen(
     }
 
     val themeMode = settings?.themeMode ?: ThemeMode.SYSTEM
-    val isDark = themeMode.isDark(isSystemInDarkTheme())
+    // Vem do tema já aplicado: as configurações chegam um instante depois e o botão mudaria sozinho ao abrir a tela.
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Scaffold(bottomBar = bottomBar) { padding ->
         LazyColumn(

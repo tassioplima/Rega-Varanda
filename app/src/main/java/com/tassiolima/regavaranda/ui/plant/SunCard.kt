@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,15 +14,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tassiolima.regavaranda.data.model.SunSpot
 import com.tassiolima.regavaranda.ui.components.ChipChoice
 import com.tassiolima.regavaranda.ui.components.SectionCard
 import com.tassiolima.regavaranda.ui.components.SupportingText
+import com.tassiolima.regavaranda.ui.settings.NewPlaceField
+import com.tassiolima.regavaranda.ui.settings.PlaceEditor
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
@@ -31,15 +38,28 @@ private val PtBr = Locale.forLanguageTag("pt-BR")
 
 fun formatSunHours(hours: Double): String = if (hours in 0.01..0.5) "menos de 1h" else "${hours.roundToInt()}h"
 
+/** O que está aberto para preencher no cartão do lugar. */
+enum class PlaceForm { CLOSED, EDIT, NEW }
+
 /** Quanto sol a planta pega onde está, como isso muda no ano e para onde ela pode ir. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SunCard(state: PlantCareState, onMove: (String) -> Unit, onOpenSettings: () -> Unit) {
+fun SunCard(
+    state: PlantCareState,
+    form: PlaceForm,
+    onFormChange: (PlaceForm) -> Unit,
+    onMove: (String) -> Unit,
+    onAddPlace: (String) -> Unit,
+    onEditPlace: (String, SunSpot) -> Unit,
+    onOpenCompass: () -> Unit
+) {
     val sun = state.sun
     val currentPlace = state.pwp.plant.place
+    val isEditing = form == PlaceForm.EDIT
     SectionCard(title = "Lugar e sol") {
         currentPlace?.let { place ->
             Text(
-                sun.environment?.let { "$place · $it" } ?: "$place · diga em Ajustes se é área interna ou externa",
+                sun.environment?.let { "$place · $it" } ?: "$place · toque em Editar e diga se é área interna ou externa",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -60,7 +80,7 @@ fun SunCard(state: PlantCareState, onMove: (String) -> Unit, onOpenSettings: () 
                 if (sun.hasOrientation) {
                     "Permita a localização no Início para calcular o sol desta planta."
                 } else {
-                    "Escolha para onde este lugar está virado para calcular o sol desta planta."
+                    "Diga onde ela fica e para onde o lugar está virado para calcular o sol desta planta."
                 }
             )
         }
@@ -70,11 +90,34 @@ fun SunCard(state: PlantCareState, onMove: (String) -> Unit, onOpenSettings: () 
                 sun.places,
                 sun.places.firstOrNull { it.first == currentPlace },
                 label = { (name, hours) -> name + (hours?.let { " · ${formatSunHours(it)}" } ?: "") },
-                onSelect = { (name, _) -> if (name != currentPlace) onMove(name) }
+                onSelect = { (name, _) ->
+                    if (name != currentPlace) {
+                        onFormChange(PlaceForm.CLOSED)
+                        onMove(name)
+                    }
+                }
             )
         }
-        FilledTonalButton(onClick = onOpenSettings) {
-            Text(if (sun.places.isEmpty()) "Cadastrar lugares" else "Ajustar lugares")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            currentPlace?.let { place ->
+                FilledTonalButton(onClick = { onFormChange(if (isEditing) PlaceForm.CLOSED else PlaceForm.EDIT) }) {
+                    Text(if (isEditing) "Fechar" else "Editar $place", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val isAdding = form == PlaceForm.NEW
+            TextButton(onClick = { onFormChange(if (isAdding) PlaceForm.CLOSED else PlaceForm.NEW) }) {
+                Text(if (isAdding) "Cancelar" else "Novo lugar")
+            }
+        }
+        if (form == PlaceForm.NEW) {
+            NewPlaceField(existing = sun.places.map { it.first }) { name ->
+                onAddPlace(name)
+                onFormChange(PlaceForm.EDIT)
+            }
+        }
+        if (isEditing && currentPlace != null) {
+            SupportingText("O que você mudar aqui vale para todas as plantas deste lugar.")
+            PlaceEditor(sun.placeSpot, { onEditPlace(currentPlace, it) }, onOpenCompass)
         }
     }
 }

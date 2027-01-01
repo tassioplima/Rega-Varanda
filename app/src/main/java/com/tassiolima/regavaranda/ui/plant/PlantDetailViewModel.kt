@@ -9,6 +9,8 @@ import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.local.PlantPhotoEntity
 import com.tassiolima.regavaranda.data.local.WateringLogEntity
 import com.tassiolima.regavaranda.data.model.HealthState
+import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.model.SunSpot
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.data.repository.VarandaSettings
 import com.tassiolima.regavaranda.di.ServiceLocator
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,7 +55,8 @@ data class PlantSunState(
     val places: List<Pair<String, Double?>>,
     val advice: String?,
     /** "Área externa, pega chuva", conforme o lugar. */
-    val environment: String?
+    val environment: String?,
+    val placeSpot: SunSpot
 )
 
 class PlantDetailViewModel(application: Application) : AndroidViewModel(application) {
@@ -130,12 +134,39 @@ class PlantDetailViewModel(application: Application) : AndroidViewModel(applicat
             hasOrientation = source.spot.orientation != null,
             places = places,
             advice = hours?.let { SunAdvisor.advice(plant.category.sunNeed, it, plant.place, configured.toMap()) },
-            environment = settings.places[plant.place]?.environmentLabel
+            environment = settings.places[plant.place]?.environmentLabel,
+            placeSpot = settings.places[plant.place] ?: SunSpot()
         )
     }
 
     fun moveTo(plantId: Long, place: String) {
         viewModelScope.launch { plantRepo.moveTo(plantId, place) }
+    }
+
+    /** Cria o lugar e já leva a planta para ele. */
+    fun addPlace(plantId: Long, place: String) {
+        viewModelScope.launch {
+            settingsRepo.setPlace(place, SunSpot())
+            plantRepo.moveTo(plantId, place)
+        }
+    }
+
+    fun editPlace(plantId: Long, place: String, spot: SunSpot) {
+        viewModelScope.launch {
+            val old = settingsRepo.settingsFlow.first().places[place] ?: SunSpot()
+            settingsRepo.setPlace(place, spot)
+            // Um ajuste de sol só desta planta venceria o lugar, e a mudança feita aqui não teria efeito.
+            if (spot.copy(isIndoor = old.isIndoor) != old) plantRepo.moveTo(plantId, place)
+        }
+    }
+
+    /** Direção lida na bússola para o lugar onde a planta está. */
+    fun setPickedOrientation(plantId: Long, orientation: Orientation) {
+        viewModelScope.launch {
+            val place = plantRepo.observePlant(plantId).filterNotNull().first().place ?: return@launch
+            val spot = settingsRepo.settingsFlow.first().places[place] ?: SunSpot()
+            editPlace(plantId, place, spot.copy(orientation = orientation))
+        }
     }
 
     fun markWatered(plantId: Long) {

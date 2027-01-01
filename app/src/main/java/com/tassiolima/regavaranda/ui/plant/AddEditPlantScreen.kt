@@ -134,7 +134,7 @@ fun AddEditPlantScreen(
             }
 
             item {
-                SectionCard(title = "Lugar", description = "O sol da planta vem do lugar dela. A direção de cada lugar fica em Ajustes.") {
+                SectionCard(title = "Lugar", description = "O sol da planta vem do lugar dela. A direção de cada lugar se escolhe na tela da planta ou em Ajustes.") {
                     ChipChoice(
                         state.placeSuggestions,
                         state.place,

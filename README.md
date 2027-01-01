@@ -5,14 +5,77 @@ ele estima quanto sol a varanda recebe com base na sua localização e na orient
 da fachada, calcula a frequência de rega ideal para cada planta considerando o
 clima do dia, e dá dicas diárias de cuidado.
 
+## Telas
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/inicio.png" width="240" alt="Início: O que regar agora, o clima de hoje e dos próximos dias. Um toque registra a rega."><br>
+      <b>Início</b><br>O que regar agora, o clima de hoje e dos próximos dias. Um toque registra a rega.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/planta.png" width="240" alt="Cada planta: Intervalo de rega e as regas das últimas duas semanas."><br>
+      <b>Cada planta</b><br>Intervalo de rega e as regas das últimas duas semanas.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/sol.png" width="240" alt="Lugar e sol: Horas de sol hoje e em cada mês, e qual lugar combina mais com a planta."><br>
+      <b>Lugar e sol</b><br>Horas de sol hoje e em cada mês, e qual lugar combina mais com a planta.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/fotos.png" width="240" alt="Fotos com IA: Histórico de fotos, antes e depois, diagnóstico e dicas."><br>
+      <b>Fotos com IA</b><br>Histórico de fotos, antes e depois, diagnóstico e dicas.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/saude.png" width="240" alt="Saúde: Estado e tendência de todas as plantas."><br>
+      <b>Saúde</b><br>Estado e tendência de todas as plantas.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/lugares.png" width="240" alt="Lugares e lembretes: Área interna ou externa, direção de cada lugar e horários dos avisos."><br>
+      <b>Lugares e lembretes</b><br>Área interna ou externa, direção de cada lugar e horários dos avisos.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/viagem.png" width="240" alt="Modo viagem: Lista de regas por dia para enviar a quem vai cuidar das plantas."><br>
+      <b>Modo viagem</b><br>Lista de regas por dia para enviar a quem vai cuidar das plantas.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/backup.png" width="240" alt="IA e backup: Claude ou Gemini para as fotos, e backup manual ou automático."><br>
+      <b>IA e backup</b><br>Claude ou Gemini para as fotos, e backup manual ou automático.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/escuro.png" width="240" alt="Tema escuro: Claro, escuro ou igual ao do celular."><br>
+      <b>Tema escuro</b><br>Claro, escuro ou igual ao do celular.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/ajustes.png" width="240" alt="Ajustes: Direção da varanda, com bússola, e o que tapa o sol."><br>
+      <b>Ajustes</b><br>Direção da varanda, com bússola, e o que tapa o sol.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/widget.png" width="240" alt="Widget: As plantas que precisam de água, na tela inicial do celular."><br>
+      <b>Widget</b><br>As plantas que precisam de água, na tela inicial do celular.
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="docs/images/tema.gif" width="240" alt="Botão de dia e noite: O sol desliza e vira lua."><br>
+      <b>Botão de dia e noite</b><br>O sol desliza e vira lua.
+    </td>
+  </tr>
+</table>
+
+Os prints usam plantas e clima de exemplo.
+
 ## Como funciona
 
 1. **Localização e clima**: o app pede permissão de localização e usa a API pública
    e gratuita [Open-Meteo](https://open-meteo.com) (sem necessidade de API key) para
    buscar temperatura máxima/mínima, índice UV, chance de chuva e a duração real de
    sol (já descontando nuvens) do dia.
-2. **Sol de cada lugar**: em *Ajustes* você diz para onde a varanda principal está virada e
-   cadastra outros lugares (varanda de trás, sala...), cada um com sua direção, se é área
+2. **Sol de cada lugar**: em *Ajustes* você diz para onde a varanda principal está virada e,
+   ali ou na tela de cada planta, cadastra outros lugares (varanda de trás, sala...), cada um com sua direção, se é área
    interna ou externa e se há prédio em frente ou cobertura em cima. O app calcula a posição
    do sol ao longo do dia e do ano para saber quantas horas de sol direto chegam ali. Se você
    já mediu as horas da varanda principal, pode informá-las.
