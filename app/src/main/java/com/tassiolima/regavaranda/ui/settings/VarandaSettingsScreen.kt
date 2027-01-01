@@ -3,6 +3,7 @@ package com.tassiolima.regavaranda.ui.settings
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -62,9 +63,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tassiolima.regavaranda.data.model.AiProvider
 import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.model.ThemeMode
 import com.tassiolima.regavaranda.data.repository.VarandaSettings
+import com.tassiolima.regavaranda.ui.components.AppCard
 import com.tassiolima.regavaranda.ui.components.ButtonLabel
 import com.tassiolima.regavaranda.ui.components.ChipChoice
+import com.tassiolima.regavaranda.ui.components.DayNightSwitch
 import com.tassiolima.regavaranda.ui.components.LabeledRow
 import com.tassiolima.regavaranda.ui.components.OrientationPicker
 import com.tassiolima.regavaranda.ui.components.SectionCard
@@ -146,13 +150,25 @@ fun VarandaSettingsScreen(
         }
     }
 
+    val themeMode = settings?.themeMode ?: ThemeMode.SYSTEM
+    val isDark = themeMode.isDark(isSystemInDarkTheme())
+
     Scaffold(bottomBar = bottomBar) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Text("Ajustes", style = MaterialTheme.typography.headlineMedium) }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Ajustes", style = MaterialTheme.typography.headlineMedium)
+                    DayNightSwitch(isNight = isDark, onChange = { viewModel.setThemeMode(ThemeMode.fixed(dark = it)) })
+                }
+            }
 
             item {
                 SectionCard(
@@ -211,6 +227,18 @@ fun VarandaSettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) { ButtonLabel(Icons.Filled.RocketLaunch, "Abrir início automático") }
                         }
+                    }
+                }
+            }
+
+            item {
+                AppCard {
+                    LabeledRow(title = "Tema igual ao do celular", description = "Muda junto com o tema do Android.") {
+                        Switch(
+                            checked = themeMode == ThemeMode.SYSTEM,
+                            // Ao desligar, fica o tema que já está na tela.
+                            onCheckedChange = { viewModel.setThemeMode(if (it) ThemeMode.SYSTEM else ThemeMode.fixed(isDark)) }
+                        )
                     }
                 }
             }

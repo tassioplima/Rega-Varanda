@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tassiolima.regavaranda.data.model.AiProvider
 import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.model.ThemeMode
 import com.tassiolima.regavaranda.di.ServiceLocator
 import com.tassiolima.regavaranda.notifications.AutoBackupWorker
 import com.tassiolima.regavaranda.notifications.ReminderScheduler
@@ -124,6 +125,10 @@ class VarandaSettingsViewModel(application: Application) : AndroidViewModel(appl
 
     fun setOrientation(orientation: Orientation) {
         viewModelScope.launch { settingsRepo.setOrientation(orientation) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepo.setThemeMode(mode) }
     }
 
     fun setManualSunHours(hours: Float?) {

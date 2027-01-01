@@ -11,6 +11,7 @@ import com.tassiolima.regavaranda.data.model.ChatRole
 import com.tassiolima.regavaranda.data.model.HealthState
 import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.data.model.PlantCategory
+import com.tassiolima.regavaranda.data.model.ThemeMode
 import com.tassiolima.regavaranda.di.ServiceLocator
 import com.tassiolima.regavaranda.notifications.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,7 @@ object BackupManager {
                 put("manualSunHours", settings.manualSunHoursOverride ?: JSONObject.NULL)
                 put("morningReminderMinutes", settings.morningReminderMinutes)
                 put("eveningReminderMinutes", settings.eveningReminderMinutes)
+                put("themeMode", settings.themeMode.name)
             })
             put("plants", JSONArray(plants.map { it.toJson() }))
             put("photos", JSONArray(photos.map { it.toJson(context) }))
@@ -178,6 +180,9 @@ object BackupManager {
         json.floatOrNull("manualSunHours")?.let { repo.setManualSunHoursOverride(it) }
         json.intOrNull("morningReminderMinutes")?.let { repo.setMorningReminder(it) }
         json.intOrNull("eveningReminderMinutes")?.let { repo.setEveningReminder(it) }
+        json.stringOrNull("themeMode")
+            ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+            ?.let { repo.setThemeMode(it) }
         ReminderScheduler.schedule(context, repo.settingsFlow.first(), replaceExisting = true)
     }
 

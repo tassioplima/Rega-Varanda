@@ -83,9 +83,9 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun RegaVarandaTheme(content: @Composable () -> Unit) {
+fun RegaVarandaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     // Esquema verde fixo, sem Material You dynamic color: a identidade visual do app
     // não deve variar conforme o papel de parede do usuário.
-    val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
+    val colors = if (darkTheme) DarkColors else LightColors
     MaterialTheme(colorScheme = colors, typography = RegaVarandaTypography, content = content)
 }

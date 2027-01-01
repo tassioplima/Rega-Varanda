@@ -55,6 +55,7 @@ clima do dia, e dá dicas diárias de cuidado.
     rega por planta.
 14. **Backup automático**: uma vez por semana, numa pasta à sua escolha, guardando os
     4 mais recentes. Também dá para exportar e importar à mão.
+15. **Tema**: botão de dia e noite no alto de Ajustes, ou igual ao tema do celular.
 
 ## Configurando a análise de fotos por IA
 
