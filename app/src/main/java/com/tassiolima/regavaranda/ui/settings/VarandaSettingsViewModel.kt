@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tassiolima.regavaranda.data.model.AiProvider
 import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.model.SunSpot
+import com.tassiolima.regavaranda.data.model.ThemeMode
 import com.tassiolima.regavaranda.di.ServiceLocator
 import com.tassiolima.regavaranda.notifications.AutoBackupWorker
 import com.tassiolima.regavaranda.notifications.ReminderScheduler
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -122,8 +125,41 @@ class VarandaSettingsViewModel(application: Application) : AndroidViewModel(appl
         _reclassifyError.value = null
     }
 
-    fun setOrientation(orientation: Orientation) {
-        viewModelScope.launch { settingsRepo.setOrientation(orientation) }
+    /** Lugares cadastrados e os que só existem como texto nas plantas. */
+    val places: StateFlow<List<PlaceRow>> = combine(
+        settingsRepo.settingsFlow,
+        ServiceLocator.plantRepository(application).observePlants()
+    ) { settings, plants ->
+        val counts = plants.mapNotNull { it.place }.groupingBy { it }.eachCount()
+        (settings.places.keys + counts.keys).sorted().map { PlaceRow(it, settings.places[it] ?: SunSpot(), counts[it] ?: 0) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setMainSpot(spot: SunSpot) {
+        viewModelScope.launch { settingsRepo.setMainSpot(spot) }
+    }
+
+    fun setPlace(name: String, spot: SunSpot) {
+        viewModelScope.launch { settingsRepo.setPlace(name, spot) }
+    }
+
+    fun removePlace(name: String) {
+        viewModelScope.launch { settingsRepo.removePlace(name) }
+    }
+
+    /** Direção lida na bússola, para a varanda principal ([place] nulo) ou para um lugar. */
+    fun setPickedOrientation(place: String?, orientation: Orientation) {
+        viewModelScope.launch {
+            val current = settingsRepo.settingsFlow.first()
+            if (place == null) {
+                settingsRepo.setMainSpot(current.mainSpot.copy(orientation = orientation))
+            } else {
+                settingsRepo.setPlace(place, (current.places[place] ?: SunSpot()).copy(orientation = orientation))
+            }
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepo.setThemeMode(mode) }
     }
 
     fun setManualSunHours(hours: Float?) {

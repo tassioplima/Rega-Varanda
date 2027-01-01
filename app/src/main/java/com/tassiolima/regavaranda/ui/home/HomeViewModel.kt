@@ -116,16 +116,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             isReady = true,
             isRefreshing = refreshing,
             hasLocationPermission = locationProvider.hasLocationPermission(),
-            isOrientationSet = settings.orientation != null || settings.manualSunHoursOverride != null,
+            isOrientationSet = settings.orientation != null || settings.manualSunHoursOverride != null ||
+                settings.places.values.any { it.orientation != null },
             weather = weather,
-            sunExposure = weather?.let {
-                SunExposureCalculator.estimate(
-                    it,
-                    settings.orientation,
-                    settings.manualSunHoursOverride,
-                    latitude = settings.lastLat
-                )
-            },
+            sunExposure = weather?.let { SunExposureCalculator.estimateForVaranda(it, settings, DateUtils.epochDayOf(now)) },
             due = due,
             upToDate = upToDate.sortedBy { it.status.daysUntilNext },
             dailyTips = weather?.let { PlantCareAdvisor.dailyTips(it, plans, now) }.orEmpty(),
@@ -178,7 +172,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun updateWeather(latitude: Double, longitude: Double, force: Boolean) {
         val weather = weatherRepo.getToday(latitude, longitude, force)
         weatherFlow.value = weather
-        plantRepo.recordRain(weather, System.currentTimeMillis())
+        plantRepo.recordRain(weather, settingsRepo.settingsFlow.first(), System.currentTimeMillis())
     }
 
     fun clearError() {

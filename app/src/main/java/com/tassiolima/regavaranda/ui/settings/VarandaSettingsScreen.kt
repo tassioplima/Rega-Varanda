@@ -46,10 +46,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -62,11 +64,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tassiolima.regavaranda.data.model.AiProvider
 import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.model.SunSpot
+import com.tassiolima.regavaranda.data.model.ThemeMode
 import com.tassiolima.regavaranda.data.repository.VarandaSettings
+import com.tassiolima.regavaranda.ui.components.AppCard
 import com.tassiolima.regavaranda.ui.components.ButtonLabel
 import com.tassiolima.regavaranda.ui.components.ChipChoice
+import com.tassiolima.regavaranda.ui.components.DayNightSwitch
 import com.tassiolima.regavaranda.ui.components.LabeledRow
-import com.tassiolima.regavaranda.ui.components.OrientationPicker
 import com.tassiolima.regavaranda.ui.components.SectionCard
 import com.tassiolima.regavaranda.ui.components.SupportingText
 import com.tassiolima.regavaranda.util.BackgroundReliabilityHelper
@@ -126,9 +131,12 @@ fun VarandaSettingsScreen(
         uri?.let { viewModel.importBackup(it) }
     }
 
+    // Qual lugar pediu a bússola; nulo é a varanda principal. Salvável porque a bússola abre em outra tela.
+    var compassPlace by rememberSaveable { mutableStateOf<String?>(null) }
+    val places by viewModel.places.collectAsState()
     LaunchedEffect(pickedOrientationName) {
         pickedOrientationName?.let { name ->
-            Orientation.entries.firstOrNull { it.name == name }?.let(viewModel::setOrientation)
+            Orientation.entries.firstOrNull { it.name == name }?.let { viewModel.setPickedOrientation(compassPlace, it) }
             onPickedOrientationConsumed()
         }
     }
@@ -146,20 +154,37 @@ fun VarandaSettingsScreen(
         }
     }
 
+    val themeMode = settings?.themeMode ?: ThemeMode.SYSTEM
+    // Vem do tema já aplicado: as configurações chegam um instante depois e o botão mudaria sozinho ao abrir a tela.
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     Scaffold(bottomBar = bottomBar) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentPadding = PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Text("Ajustes", style = MaterialTheme.typography.headlineMedium) }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Ajustes", style = MaterialTheme.typography.headlineMedium)
+                    DayNightSwitch(isNight = isDark, onChange = { viewModel.setThemeMode(ThemeMode.fixed(dark = it)) })
+                }
+            }
 
             item {
                 SectionCard(
                     title = "Sol da varanda",
-                    description = "Para qual direção a varanda está virada? Isso define quanto sol direto ela recebe."
+                    description = "Para qual direção a varanda principal está virada? Vale para as plantas sem lugar e " +
+                        "para os lugares sem direção."
                 ) {
-                    OrientationPicker(settings?.orientation, viewModel::setOrientation, onOpenCompass)
+                    SunSpotEditor(settings?.mainSpot ?: SunSpot(), viewModel::setMainSpot) {
+                        compassPlace = null
+                        onOpenCompass()
+                    }
                     OutlinedTextField(
                         value = manualHoursText,
                         onValueChange = { value ->
@@ -173,6 +198,19 @@ fun VarandaSettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+
+            item {
+                PlacesCard(
+                    places = places,
+                    latitude = settings?.lastLat,
+                    onChange = viewModel::setPlace,
+                    onRemove = viewModel::removePlace,
+                    onOpenCompass = { place ->
+                        compassPlace = place
+                        onOpenCompass()
+                    }
+                )
             }
 
             item {
@@ -211,6 +249,18 @@ fun VarandaSettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) { ButtonLabel(Icons.Filled.RocketLaunch, "Abrir início automático") }
                         }
+                    }
+                }
+            }
+
+            item {
+                AppCard {
+                    LabeledRow(title = "Tema igual ao do celular", description = "Muda junto com o tema do Android.") {
+                        Switch(
+                            checked = themeMode == ThemeMode.SYSTEM,
+                            // Ao desligar, fica o tema que já está na tela.
+                            onCheckedChange = { viewModel.setThemeMode(if (it) ThemeMode.SYSTEM else ThemeMode.fixed(isDark)) }
+                        )
                     }
                 }
             }

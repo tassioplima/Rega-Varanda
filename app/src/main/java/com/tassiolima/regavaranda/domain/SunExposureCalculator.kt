@@ -2,8 +2,10 @@ package com.tassiolima.regavaranda.domain
 
 import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.model.Orientation
+import com.tassiolima.regavaranda.data.model.SunSpot
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.data.repository.VarandaSettings
+import com.tassiolima.regavaranda.util.DateUtils
 
 data class SunExposure(
     val estimatedSunHours: Double,
@@ -12,45 +14,61 @@ data class SunExposure(
     val isPlantSpecificLocation: Boolean = false
 )
 
+/** De onde vem o sol de uma planta. [manualHours], quando há, é uma medição e vale mais que o cálculo. */
+data class SunSource(val spot: SunSpot, val manualHours: Float?, val isSpecific: Boolean)
+
 object SunExposureCalculator {
+    private const val UNKNOWN_SUN_FACTOR = 0.5
+    private const val INDOOR_SUN_FACTOR = 0.15
 
-    /**
-     * Estima quantas horas de sol direto a varanda recebe hoje, combinando:
-     * - a orientação da fachada (quanto da luz do dia aquela direção recebe), ou
-     *   uma estimativa manual do usuário, que tem prioridade por vir de observação real;
-     * - a fração do dia que realmente terá céu aberto (sunshineFraction já descontando nuvens).
-     */
-    fun estimate(
-        weather: WeatherSnapshot,
-        orientation: Orientation?,
-        manualSunHoursOverride: Float?,
-        isPlantSpecificLocation: Boolean = false,
-        latitude: Double? = null
-    ): SunExposure {
-        val baseHours = if (manualSunHoursOverride != null) {
-            manualSunHoursOverride.toDouble()
-        } else {
-            weather.daylightHours * (orientation?.sunFactor(latitude) ?: 0.5)
+    /** A planta com ajuste próprio vence; depois o lugar dela, se tiver direção; por fim, a varanda principal. */
+    fun sourceFor(settings: VarandaSettings, plant: PlantEntity): SunSource {
+        if (plant.orientationOverride != null || plant.sunHoursOverride != null) {
+            return SunSource(
+                SunSpot(plant.orientationOverride ?: settings.orientation),
+                plant.sunHoursOverride,
+                isSpecific = true
+            )
         }
-
-        val estimated = (baseHours * weather.sunshineFraction).coerceIn(0.0, weather.daylightHours)
-
-        return SunExposure(
-            estimatedSunHours = estimated,
-            orientation = orientation,
-            usedManualOverride = manualSunHoursOverride != null,
-            isPlantSpecificLocation = isPlantSpecificLocation
-        )
+        return sourceForPlace(settings, plant.place)
     }
 
-    /**
-     * Igual a [estimate], mas usa a orientação/estimativa específica da planta quando ela
-     * estiver configurada em um local diferente da varanda principal (ex.: nos fundos da casa).
-     */
-    fun estimateForPlant(weather: WeatherSnapshot, settings: VarandaSettings, plant: PlantEntity): SunExposure {
-        val hasOverride = plant.orientationOverride != null || plant.sunHoursOverride != null
-        val orientation = plant.orientationOverride ?: settings.orientation
-        val manualHours = plant.sunHoursOverride ?: settings.manualSunHoursOverride
-        return estimate(weather, orientation, manualHours, isPlantSpecificLocation = hasOverride, latitude = settings.lastLat)
+    fun sourceForPlace(settings: VarandaSettings, place: String?): SunSource {
+        // Dentro de casa sem direção não dá para emprestar o sol da varanda.
+        val spot = settings.places[place]?.takeIf { it.orientation != null || it.isIndoor == true }
+        return if (spot != null) SunSource(spot, manualHours = null, isSpecific = true) else mainSource(settings)
+    }
+
+    private fun mainSource(settings: VarandaSettings) =
+        SunSource(settings.mainSpot, settings.manualSunHoursOverride, isSpecific = false)
+
+    /** Horas de sol direto num dia de céu limpo. Nulo sem direção ou sem localização conhecida. */
+    fun clearSkyHours(source: SunSource, latitude: Double?, epochDay: Long): Double? =
+        source.manualHours?.toDouble() ?: latitude?.let { SunPath.clearSkyHours(source.spot, it, epochDay) }
+
+    fun estimateForPlant(
+        weather: WeatherSnapshot,
+        settings: VarandaSettings,
+        plant: PlantEntity,
+        epochDay: Long = DateUtils.todayEpochDay()
+    ): SunExposure = estimate(weather, sourceFor(settings, plant), settings.lastLat, epochDay)
+
+    fun estimateForVaranda(
+        weather: WeatherSnapshot,
+        settings: VarandaSettings,
+        epochDay: Long = DateUtils.todayEpochDay()
+    ): SunExposure = estimate(weather, mainSource(settings), settings.lastLat, epochDay)
+
+    /** Sol de hoje: as horas de céu limpo, descontando as nuvens previstas. */
+    fun estimate(weather: WeatherSnapshot, source: SunSource, latitude: Double?, epochDay: Long): SunExposure {
+        val clearSky = clearSkyHours(source, latitude, epochDay)
+            // Sem localização não dá para saber a altura do sol: usa a média do ano para a direção.
+            ?: (weather.daylightHours * (source.spot.orientation?.averageSunFactor ?: if (source.spot.isIndoor == true) INDOOR_SUN_FACTOR else UNKNOWN_SUN_FACTOR))
+        return SunExposure(
+            estimatedSunHours = (clearSky.coerceAtMost(weather.daylightHours) * weather.sunshineFraction).coerceAtLeast(0.0),
+            orientation = source.spot.orientation,
+            usedManualOverride = source.manualHours != null,
+            isPlantSpecificLocation = source.isSpecific
+        )
     }
 }

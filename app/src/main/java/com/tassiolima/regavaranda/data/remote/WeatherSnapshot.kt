@@ -23,7 +23,13 @@ data class WeatherSnapshot(
 ) {
     fun day(epochDay: Long): DayForecast? = days.firstOrNull { it.epochDay == epochDay }
 
+    /** O mesmo dia visto de dentro de casa: sem chuva e sem os extremos de calor da rua. */
+    fun indoors(): WeatherSnapshot =
+        copy(maxTempC = maxTempC.coerceAtMost(INDOOR_MAX_TEMP), precipitationProbabilityMax = 0, rainLast24hMm = 0.0)
+
     companion object {
+        private const val INDOOR_MAX_TEMP = 28.0
+
         /**
          * Dia ameno e sem chuva, usado quando não há previsão (sem rede ou localização): os planos
          * caem no intervalo-base de cada planta em vez de o app deixar de mostrar ou lembrar.

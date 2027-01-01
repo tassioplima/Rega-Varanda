@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.data.model.PlantCategory
+import com.tassiolima.regavaranda.data.model.SunSpot
 import com.tassiolima.regavaranda.di.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,9 +27,13 @@ data class AddEditPlantUiState(
     val isOutdoor: Boolean = false,
     val place: String = "",
     val placeSuggestions: List<String> = DEFAULT_PLACES,
+    val places: Map<String, SunSpot> = emptyMap(),
     val showNameError: Boolean = false,
     val isSaved: Boolean = false
-)
+) {
+    /** Quando o lugar já diz se é interno ou externo, a chuva segue o lugar. */
+    val placeEnvironment: String? get() = places[place.trim()]?.environmentLabel
+}
 
 private val DEFAULT_PLACES = listOf("Varanda", "Sala", "Cozinha", "Quarto", "Quintal")
 
@@ -44,7 +49,8 @@ class AddEditPlantViewModel(application: Application) : AndroidViewModel(applica
     init {
         viewModelScope.launch {
             val used = plantRepo.observePlants().first().mapNotNull { it.place }
-            _uiState.update { it.copy(placeSuggestions = (used + DEFAULT_PLACES).distinct()) }
+            val saved = ServiceLocator.settingsRepository(application).settingsFlow.first().places
+            _uiState.update { it.copy(places = saved, placeSuggestions = (saved.keys + used + DEFAULT_PLACES).distinct()) }
         }
     }
 

@@ -121,15 +121,20 @@ fun AddEditPlantScreen(
                     )
                     LabeledRow(
                         title = "Pega chuva",
-                        description = "Quando chover o suficiente, a chuva conta como rega."
+                        description = state.placeEnvironment?.let { "Segue o lugar. ${state.place.trim()}: ${it.lowercase()}." }
+                            ?: "Quando chover o suficiente, a chuva conta como rega."
                     ) {
-                        Switch(checked = state.isOutdoor, onCheckedChange = viewModel::onOutdoorChange)
+                        Switch(
+                            checked = state.places[state.place.trim()]?.catchesRain ?: state.isOutdoor,
+                            onCheckedChange = viewModel::onOutdoorChange,
+                            enabled = state.placeEnvironment == null
+                        )
                     }
                 }
             }
 
             item {
-                SectionCard(title = "Lugar", description = "Plantas do mesmo lugar podem ser filtradas e regadas juntas.") {
+                SectionCard(title = "Lugar", description = "O sol da planta vem do lugar dela. A direção de cada lugar se escolhe na tela da planta ou em Ajustes.") {
                     ChipChoice(
                         state.placeSuggestions,
                         state.place,
@@ -145,8 +150,8 @@ fun AddEditPlantScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     LabeledRow(
-                        title = "Recebe outro sol",
-                        description = "Por exemplo, nos fundos da casa, virada para outra direção."
+                        title = "Sol só desta planta",
+                        description = "Para quando ela está virada para um lado diferente do resto do lugar."
                     ) {
                         Switch(checked = state.hasCustomLocation, onCheckedChange = viewModel::onHasCustomLocationChange)
                     }

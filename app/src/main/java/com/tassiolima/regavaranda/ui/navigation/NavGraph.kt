@@ -128,12 +128,18 @@ fun RegaVarandaNavGraph(
             arguments = listOf(navArgument("plantId") { type = NavType.LongType })
         ) { backStackEntry ->
             val plantId = backStackEntry.arguments?.getLong("plantId") ?: 0L
+            val pickedOrientation by backStackEntry.savedStateHandle
+                .getStateFlow<String?>(PICKED_ORIENTATION_KEY, null)
+                .collectAsState()
             PlantDetailScreen(
                 plantId = plantId,
                 onBack = { navController.popBackStack() },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onEditPlant = { navController.navigate(Routes.addEditPlant(plantId)) },
-                onOpenChat = { navController.navigate(Routes.plantChat(plantId)) }
+                onOpenChat = { navController.navigate(Routes.plantChat(plantId)) },
+                onOpenCompass = { navController.navigate(Routes.COMPASS) },
+                pickedOrientationName = pickedOrientation,
+                onPickedOrientationConsumed = { backStackEntry.savedStateHandle[PICKED_ORIENTATION_KEY] = null }
             )
         }
         composable(

@@ -11,6 +11,10 @@ import com.tassiolima.regavaranda.data.model.ChatRole
 import com.tassiolima.regavaranda.data.model.HealthState
 import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.data.model.PlantCategory
+import com.tassiolima.regavaranda.data.model.SunSpot
+import com.tassiolima.regavaranda.data.model.ThemeMode
+import com.tassiolima.regavaranda.data.repository.placesFromJson
+import com.tassiolima.regavaranda.data.repository.placesToJson
 import com.tassiolima.regavaranda.di.ServiceLocator
 import com.tassiolima.regavaranda.notifications.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +58,10 @@ object BackupManager {
                 put("manualSunHours", settings.manualSunHoursOverride ?: JSONObject.NULL)
                 put("morningReminderMinutes", settings.morningReminderMinutes)
                 put("eveningReminderMinutes", settings.eveningReminderMinutes)
+                put("themeMode", settings.themeMode.name)
+                put("lowSunBlocked", settings.lowSunBlocked)
+                put("highSunBlocked", settings.highSunBlocked)
+                put("places", placesToJson(settings.places))
             })
             put("plants", JSONArray(plants.map { it.toJson() }))
             put("photos", JSONArray(photos.map { it.toJson(context) }))
@@ -167,17 +175,21 @@ object BackupManager {
         }
     }
 
-    /** Só numa instalação nova: quem já escolheu a direção da varanda não quer que o backup a troque. */
+    /** Lugares novos sempre entram. O resto, só numa instalação nova: quem já escolheu a direção da varanda não quer que o backup a troque. */
     private suspend fun restoreSettings(context: Context, json: JSONObject) {
         val repo = ServiceLocator.settingsRepository(context)
+        repo.addMissingPlaces(placesFromJson(json.stringOrNull("places")))
         val current = repo.settingsFlow.first()
         if (current.orientation != null || current.manualSunHoursOverride != null) return
         json.stringOrNull("orientation")
             ?.let { name -> Orientation.entries.firstOrNull { it.name == name } }
-            ?.let { repo.setOrientation(it) }
+            ?.let { repo.setMainSpot(SunSpot(it, json.optBoolean("lowSunBlocked"), json.optBoolean("highSunBlocked"))) }
         json.floatOrNull("manualSunHours")?.let { repo.setManualSunHoursOverride(it) }
         json.intOrNull("morningReminderMinutes")?.let { repo.setMorningReminder(it) }
         json.intOrNull("eveningReminderMinutes")?.let { repo.setEveningReminder(it) }
+        json.stringOrNull("themeMode")
+            ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+            ?.let { repo.setThemeMode(it) }
         ReminderScheduler.schedule(context, repo.settingsFlow.first(), replaceExisting = true)
     }
 

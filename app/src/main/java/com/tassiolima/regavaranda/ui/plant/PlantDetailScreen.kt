@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,6 +70,7 @@ import com.tassiolima.regavaranda.data.local.AnalysisStatus
 import com.tassiolima.regavaranda.data.local.PlantEntity
 import com.tassiolima.regavaranda.data.local.PlantPhotoEntity
 import com.tassiolima.regavaranda.data.model.HealthState
+import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.domain.PlantCareAdvisor
 import com.tassiolima.regavaranda.domain.WateringScheduler
 import com.tassiolima.regavaranda.ui.components.AppCard
@@ -93,9 +96,18 @@ fun PlantDetailScreen(
     onOpenSettings: () -> Unit,
     onEditPlant: () -> Unit,
     onOpenChat: () -> Unit,
+    onOpenCompass: () -> Unit,
+    pickedOrientationName: String?,
+    onPickedOrientationConsumed: () -> Unit,
     viewModel: PlantDetailViewModel = viewModel()
 ) {
     LaunchedEffect(plantId) { viewModel.load(plantId) }
+    LaunchedEffect(pickedOrientationName) {
+        pickedOrientationName?.let { name ->
+            Orientation.entries.firstOrNull { it.name == name }?.let { viewModel.setPickedOrientation(plantId, it) }
+            onPickedOrientationConsumed()
+        }
+    }
 
     val context = LocalContext.current
     val plant by viewModel.plant.collectAsState()
@@ -108,6 +120,8 @@ fun PlantDetailScreen(
     var photoPendingDelete by remember { mutableStateOf<PlantPhotoEntity?>(null) }
     var showDeletePlant by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
+    // Salvável para continuar aberto na volta da bússola.
+    var placeForm by rememberSaveable { mutableStateOf(PlaceForm.CLOSED) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         pendingPhotoPath?.let { path ->
@@ -165,8 +179,9 @@ fun PlantDetailScreen(
                 }
             )
         },
+        // O botão de foto cobriria os campos do lugar.
         floatingActionButton = {
-            Box {
+            if (placeForm == PlaceForm.CLOSED) Box {
                 ExtendedFloatingActionButton(
                     onClick = { fabMenuExpanded = true },
                     icon = { Icon(Icons.Filled.AddAPhoto, contentDescription = null) },
@@ -198,7 +213,7 @@ fun PlantDetailScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(padding),
+            modifier = Modifier.fillMaxWidth().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -218,6 +233,17 @@ fun PlantDetailScreen(
                         state = state,
                         onWater = { viewModel.markWatered(plantId) },
                         onUndo = { viewModel.undoWatering(plantId) }
+                    )
+                }
+                item {
+                    SunCard(
+                        state = state,
+                        form = placeForm,
+                        onFormChange = { placeForm = it },
+                        onMove = { viewModel.moveTo(plantId, it) },
+                        onAddPlace = { viewModel.addPlace(plantId, it) },
+                        onEditPlace = { place, spot -> viewModel.editPlace(plantId, place, spot) },
+                        onOpenCompass = onOpenCompass
                     )
                 }
                 item { FertilizingCard(state) { viewModel.markFertilized(plantId) } }
@@ -351,7 +377,6 @@ private fun AboutCard(plant: PlantEntity) {
         plant.aiWateringIntervalDays?.let {
             Text("Rega recomendada para a espécie: ${WateringScheduler.everyDays(it)}", style = MaterialTheme.typography.bodyMedium)
         }
-        plant.place?.let { Text("Fica em: $it", style = MaterialTheme.typography.bodyMedium) }
         SupportingText(plant.category.careTip)
         if (plant.notes.isNotBlank()) Text("📝 ${plant.notes}", style = MaterialTheme.typography.bodyMedium)
     }
