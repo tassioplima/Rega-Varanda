@@ -17,8 +17,12 @@ data class WeatherSnapshot(
     /** Chuva acumulada (mm) nas últimas 24h até agora — observada/estimada pela Open-Meteo. */
     val rainLast24hMm: Double = 0.0,
     /** Momento (epoch millis) da hora mais recente, até agora, em que choveu. Null se não choveu nas últimas 24h. */
-    val lastRainAtMillis: Long? = null
+    val lastRainAtMillis: Long? = null,
+    /** Hoje e os próximos dias. Vazio quando não há previsão. */
+    val days: List<DayForecast> = emptyList()
 ) {
+    fun day(epochDay: Long): DayForecast? = days.firstOrNull { it.epochDay == epochDay }
+
     companion object {
         /**
          * Dia ameno e sem chuva, usado quando não há previsão (sem rede ou localização): os planos
@@ -34,3 +38,11 @@ data class WeatherSnapshot(
         )
     }
 }
+
+data class DayForecast(
+    val epochDay: Long,
+    val maxTempC: Double,
+    val minTempC: Double,
+    val precipitationProbability: Int,
+    val precipitationMm: Double
+)

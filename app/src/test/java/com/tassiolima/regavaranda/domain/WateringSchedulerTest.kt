@@ -352,4 +352,56 @@ class WateringSchedulerTest {
         assertEquals(0, status.timesRemainingToday)
         assertTrue(status.wateredByRain)
     }
+
+    // --- Medidor de umidade e previsão mudando a rega ---
+
+    private fun moistureStatus(level: Int, readingAt: Long, lastWateredAt: Long, now: Long): WateringStatus {
+        // OUTRA: limiar 4
+        val plant = testPlant(
+            customIntervalDays = 3, lastWateredAt = lastWateredAt, soilMoistureLevel = level, soilMoistureReadingAt = readingAt
+        )
+        return WateringScheduler.computeStatus(WateringScheduler.computePlan(plant, weather(), 2.0), plant, now)
+    }
+
+    @Test
+    fun `wet soil postpones a due watering for two days`() {
+        val now = System.currentTimeMillis()
+        val wet = moistureStatus(level = 9, readingAt = now, lastWateredAt = now - 5 * DAY_MILLIS, now = now)
+        assertFalse(wet.isDueNow)
+        assertEquals(2, wet.daysUntilNext)
+        assertEquals(WateringHold.MOIST_SOIL, wet.hold)
+
+        val later = moistureStatus(level = 9, readingAt = now - 2 * DAY_MILLIS, lastWateredAt = now - 5 * DAY_MILLIS, now = now)
+        assertTrue(later.isDueNow)
+    }
+
+    @Test
+    fun `dry soil brings the watering forward`() {
+        val now = System.currentTimeMillis()
+        val status = moistureStatus(level = 2, readingAt = now, lastWateredAt = now - DAY_MILLIS, now = now)
+        assertTrue(status.isDueNow)
+        assertTrue(status.dueByDrySoil)
+    }
+
+    @Test
+    fun `reading taken before the last watering is ignored`() {
+        val now = System.currentTimeMillis()
+        val status = moistureStatus(level = 2, readingAt = now - 2 * DAY_MILLIS, lastWateredAt = now - DAY_MILLIS, now = now)
+        assertFalse(status.isDueNow)
+    }
+
+    private fun rainTomorrowStatus(daysSinceWatered: Int, isOutdoor: Boolean): WateringStatus {
+        val now = System.currentTimeMillis()
+        val plant = testPlant(customIntervalDays = 3, lastWateredAt = now - daysSinceWatered * DAY_MILLIS, isOutdoor = isOutdoor)
+        val rain = com.tassiolima.regavaranda.data.remote.DayForecast(DateUtils.epochDayOf(now) + 1, 20.0, 12.0, 90, 12.0)
+        val w = weather().copy(days = listOf(rain))
+        return WateringScheduler.computeStatus(WateringScheduler.computePlan(plant, w, 2.0), plant, now, weather = w)
+    }
+
+    @Test
+    fun `outdoor plant waits for tomorrow's rain only on its due day`() {
+        assertEquals(WateringHold.RAIN_TOMORROW, rainTomorrowStatus(daysSinceWatered = 3, isOutdoor = true).hold)
+        assertTrue(rainTomorrowStatus(daysSinceWatered = 4, isOutdoor = true).isDueNow)
+        assertTrue(rainTomorrowStatus(daysSinceWatered = 3, isOutdoor = false).isDueNow)
+    }
 }

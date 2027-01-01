@@ -39,6 +39,7 @@ data class HomeUiState(
     val due: List<PlantWithPlan> = emptyList(),
     val upToDate: List<PlantWithPlan> = emptyList(),
     val dailyTips: List<String> = emptyList(),
+    val todayEpochDay: Long = 0,
     val errorMessage: String? = null
 )
 
@@ -118,11 +119,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             isOrientationSet = settings.orientation != null || settings.manualSunHoursOverride != null,
             weather = weather,
             sunExposure = weather?.let {
-                SunExposureCalculator.estimate(it, settings.orientation, settings.manualSunHoursOverride)
+                SunExposureCalculator.estimate(
+                    it,
+                    settings.orientation,
+                    settings.manualSunHoursOverride,
+                    latitude = settings.lastLat
+                )
             },
             due = due,
             upToDate = upToDate.sortedBy { it.status.daysUntilNext },
             dailyTips = weather?.let { PlantCareAdvisor.dailyTips(it, plans, now) }.orEmpty(),
+            todayEpochDay = DateUtils.epochDayOf(now),
             errorMessage = error
         )
     }
@@ -178,11 +185,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         errorFlow.value = null
     }
 
-    fun markWatered(plantId: Long) {
-        viewModelScope.launch { plantRepo.markWatered(plantId, System.currentTimeMillis()) }
+    fun markWatered(plantIds: List<Long>) {
+        viewModelScope.launch { plantIds.forEach { plantRepo.markWatered(it, System.currentTimeMillis()) } }
     }
 
-    fun undoWatering(plantId: Long) {
-        viewModelScope.launch { plantRepo.undoLastWatering(plantId, DateUtils.todayEpochDay()) }
+    fun undoWatering(plantIds: List<Long>) {
+        viewModelScope.launch { plantIds.forEach { plantRepo.undoLastWatering(it, DateUtils.todayEpochDay()) } }
     }
 }

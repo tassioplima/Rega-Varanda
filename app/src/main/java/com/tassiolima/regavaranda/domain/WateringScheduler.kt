@@ -23,8 +23,17 @@ data class WateringStatus(
     /** Manhã do dia da próxima rega prevista. Nulo quando já está vencida. */
     val nextDueAtMillis: Long? = null,
     /** A chuva foi a "rega" mais recente desta planta externa — não precisa regar agora. */
-    val wateredByRain: Boolean = false
+    val wateredByRain: Boolean = false,
+    /** Por que a rega prevista para hoje foi adiada, se foi. */
+    val hold: WateringHold? = null,
+    /** A planta entrou na lista antes do prazo porque o medidor mostrou terra seca. */
+    val dueByDrySoil: Boolean = false
 )
+
+enum class WateringHold(val explanation: String) {
+    MOIST_SOIL("A última leitura mostrou terra ainda úmida, por isso a rega foi adiada."),
+    RAIN_TOMORROW("Amanhã deve chover bem, então esta planta externa pode esperar a chuva.")
+}
 
 object WateringScheduler {
 
@@ -33,6 +42,10 @@ object WateringScheduler {
      * planta externa. Abaixo disso (garoa) a terra mal molha e a rega normal continua valendo.
      */
     const val RAIN_SOAK_MM = 2.0
+
+    /** Previsão firme o bastante para deixar uma planta externa esperar. */
+    private const val LIKELY_RAIN_PERCENT = 70
+    private const val LIKELY_RAIN_MM = 5.0
 
     /**
      * Momento da chuva mais recente que regou esta planta externa: a das últimas 24h da previsão ou,
@@ -124,14 +137,74 @@ object WateringScheduler {
     }
 
     /**
-     * @param rainWateredAt momento em que a chuva "regou" a planta (ver [rainWateringAt]);
-     * quando é mais recente que a última rega manual, conta como a última rega.
+     * Estado final da planta: o prazo do plano, corrigido pela última leitura do medidor de umidade
+     * (que vale mais que a estimativa) e pela chuva prevista para amanhã.
      */
     fun computeStatus(
         plan: WateringPlan,
         plant: PlantEntity,
         nowMillis: Long,
-        rainWateredAt: Long? = null
+        rainWateredAt: Long? = null,
+        weather: WeatherSnapshot? = null
+    ): WateringStatus {
+        val scheduled = scheduledStatus(plan, plant, nowMillis, rainWateredAt)
+        val today = DateUtils.epochDayOf(nowMillis)
+        val lastWaterAt = listOfNotNull(plant.lastWateredAt, rainWateredAt).maxOrNull()
+
+        val level = plant.soilMoistureLevel
+        val readingAt = plant.soilMoistureReadingAt
+        if (level != null && readingAt != null && readingAt > (lastWaterAt ?: 0L)) {
+            val readingDay = DateUtils.epochDayOf(readingAt)
+            val threshold = plant.category.dryMoistureThreshold
+            if (level > threshold) {
+                // Úmida segura um dia; encharcada, dois. Depois disso a leitura já não diz nada.
+                val recheckDay = readingDay + if (level > threshold + 2) 2 else 1
+                if (today < recheckDay) {
+                    return scheduled.copy(
+                        isDueNow = false,
+                        timesRemainingToday = 0,
+                        daysUntilNext = maxOf((recheckDay - today).toInt(), scheduled.daysUntilNext),
+                        nextDueAtMillis = maxOf(DateUtils.morningOf(recheckDay), scheduled.nextDueAtMillis ?: 0L),
+                        hold = if (scheduled.isDueNow) WateringHold.MOIST_SOIL else null
+                    )
+                }
+            } else if (today - readingDay <= 1) {
+                return if (scheduled.isDueNow) scheduled else WateringStatus(
+                    isDueNow = true,
+                    timesRemainingToday = 1,
+                    daysUntilNext = 0,
+                    dueByDrySoil = true
+                )
+            }
+        }
+
+        // Só espera a chuva no próprio dia do prazo: se ela não vier, amanhã a planta está atrasada e é cobrada.
+        val dueExactlyToday = scheduled.isDueNow && plan.timesPerDay == 1 && lastWaterAt != null &&
+            today - DateUtils.epochDayOf(lastWaterAt) == plan.intervalDays.toLong()
+        val tomorrow = weather?.day(today + 1)
+        if (plant.isOutdoor && dueExactlyToday && tomorrow != null &&
+            tomorrow.precipitationProbability >= LIKELY_RAIN_PERCENT && tomorrow.precipitationMm >= LIKELY_RAIN_MM
+        ) {
+            return WateringStatus(
+                isDueNow = false,
+                timesRemainingToday = 0,
+                daysUntilNext = 1,
+                nextDueAtMillis = DateUtils.morningOf(today + 1),
+                hold = WateringHold.RAIN_TOMORROW
+            )
+        }
+        return scheduled
+    }
+
+    /**
+     * @param rainWateredAt momento em que a chuva "regou" a planta (ver [rainWateringAt]);
+     * quando é mais recente que a última rega manual, conta como a última rega.
+     */
+    private fun scheduledStatus(
+        plan: WateringPlan,
+        plant: PlantEntity,
+        nowMillis: Long,
+        rainWateredAt: Long?
     ): WateringStatus {
         val todayEpochDay = DateUtils.epochDayOf(nowMillis)
         val manualWateredAt = plant.lastWateredAt

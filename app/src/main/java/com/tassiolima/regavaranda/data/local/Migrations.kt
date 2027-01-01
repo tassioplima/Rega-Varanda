@@ -5,7 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Migrações reais do banco, para que os dados do usuário nunca sejam apagados numa
- * atualização do app. A versão atual do schema é 10 (ver [AppDatabase]).
+ * atualização do app. A versão atual do schema é 11 (ver [AppDatabase]).
  *
  * Ao adicionar/alterar uma coluna ou tabela:
  *   1. Mude a entidade (ex.: PlantEntity).
@@ -137,11 +137,19 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/** Lugar da planta, para agrupar na Home. */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE plants ADD COLUMN place TEXT")
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_5_6,
     MIGRATION_6_7,
     MIGRATION_7_8,
     MIGRATION_8_9,
-    MIGRATION_9_10
-    // Adicione as próximas migrações (10 -> 11, 11 -> 12, ...) aqui.
+    MIGRATION_9_10,
+    MIGRATION_10_11
+    // Adicione as próximas migrações (11 -> 12, 12 -> 13, ...) aqui.
 )

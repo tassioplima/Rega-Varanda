@@ -12,6 +12,7 @@ import com.tassiolima.regavaranda.data.model.HealthState
 import com.tassiolima.regavaranda.data.model.Orientation
 import com.tassiolima.regavaranda.data.model.PlantCategory
 import com.tassiolima.regavaranda.di.ServiceLocator
+import com.tassiolima.regavaranda.notifications.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -44,9 +45,16 @@ object BackupManager {
         val photos = photoRepo.observeAll().first()
         val wateringLog = plantRepo.observeWateringLog().first()
         val chatMessages = chatRepo.getAll()
+        val settings = ServiceLocator.settingsRepository(context).settingsFlow.first()
 
         val json = JSONObject().apply {
             put("exportedAt", System.currentTimeMillis())
+            put("settings", JSONObject().apply {
+                put("orientation", settings.orientation?.name ?: JSONObject.NULL)
+                put("manualSunHours", settings.manualSunHoursOverride ?: JSONObject.NULL)
+                put("morningReminderMinutes", settings.morningReminderMinutes)
+                put("eveningReminderMinutes", settings.eveningReminderMinutes)
+            })
             put("plants", JSONArray(plants.map { it.toJson() }))
             put("photos", JSONArray(photos.map { it.toJson(context) }))
             put("wateringLog", JSONArray(wateringLog.map { it.toJson() }))
@@ -145,6 +153,8 @@ object BackupManager {
                     logImported++
                 }
 
+                json.optJSONObject("settings")?.let { restoreSettings(context, it) }
+
                 ImportSummary(
                     plantsImported = oldToNewPlantId.size,
                     photosImported = photosImported,
@@ -155,6 +165,20 @@ object BackupManager {
         } finally {
             tempZip.delete()
         }
+    }
+
+    /** Só numa instalação nova: quem já escolheu a direção da varanda não quer que o backup a troque. */
+    private suspend fun restoreSettings(context: Context, json: JSONObject) {
+        val repo = ServiceLocator.settingsRepository(context)
+        val current = repo.settingsFlow.first()
+        if (current.orientation != null || current.manualSunHoursOverride != null) return
+        json.stringOrNull("orientation")
+            ?.let { name -> Orientation.entries.firstOrNull { it.name == name } }
+            ?.let { repo.setOrientation(it) }
+        json.floatOrNull("manualSunHours")?.let { repo.setManualSunHoursOverride(it) }
+        json.intOrNull("morningReminderMinutes")?.let { repo.setMorningReminder(it) }
+        json.intOrNull("eveningReminderMinutes")?.let { repo.setEveningReminder(it) }
+        ReminderScheduler.schedule(context, repo.settingsFlow.first(), replaceExisting = true)
     }
 
     private fun JSONObject.longOrNull(key: String): Long? = if (isNull(key)) null else optLong(key)
@@ -179,7 +203,8 @@ object BackupManager {
         soilMoistureLevel = intOrNull("soilMoistureLevel"),
         soilMoistureReadingAt = longOrNull("soilMoistureReadingAt"),
         isOutdoor = optBoolean("isOutdoor", false),
-        lastRainAt = longOrNull("lastRainAt")
+        lastRainAt = longOrNull("lastRainAt"),
+        place = stringOrNull("place")
     )
 
     private fun JSONObject.toPlantPhotoEntity(newPlantId: Long, filePath: String) = PlantPhotoEntity(
@@ -223,6 +248,7 @@ object BackupManager {
         put("soilMoistureReadingAt", soilMoistureReadingAt ?: JSONObject.NULL)
         put("isOutdoor", isOutdoor)
         put("lastRainAt", lastRainAt ?: JSONObject.NULL)
+        put("place", place ?: JSONObject.NULL)
     }
 
     private fun PlantPhotoEntity.toJson(context: Context) = JSONObject().apply {

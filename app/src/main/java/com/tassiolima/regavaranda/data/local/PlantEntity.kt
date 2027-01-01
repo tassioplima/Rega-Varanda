@@ -30,5 +30,7 @@ data class PlantEntity(
     /** Planta externa (a céu aberto, pega chuva): quando chove o suficiente, a chuva conta como rega. */
     val isOutdoor: Boolean = false,
     /** Última chuva que molhou de verdade esta planta externa. Guardada para continuar valendo após 24h. */
-    val lastRainAt: Long? = null
+    val lastRainAt: Long? = null,
+    /** Lugar da casa (Varanda, Sala...), usado para filtrar e regar em grupo. */
+    val place: String? = null
 )

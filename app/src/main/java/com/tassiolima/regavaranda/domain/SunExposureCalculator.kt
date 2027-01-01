@@ -24,12 +24,13 @@ object SunExposureCalculator {
         weather: WeatherSnapshot,
         orientation: Orientation?,
         manualSunHoursOverride: Float?,
-        isPlantSpecificLocation: Boolean = false
+        isPlantSpecificLocation: Boolean = false,
+        latitude: Double? = null
     ): SunExposure {
         val baseHours = if (manualSunHoursOverride != null) {
             manualSunHoursOverride.toDouble()
         } else {
-            weather.daylightHours * (orientation?.sunFactor ?: 0.5)
+            weather.daylightHours * (orientation?.sunFactor(latitude) ?: 0.5)
         }
 
         val estimated = (baseHours * weather.sunshineFraction).coerceIn(0.0, weather.daylightHours)
@@ -50,6 +51,6 @@ object SunExposureCalculator {
         val hasOverride = plant.orientationOverride != null || plant.sunHoursOverride != null
         val orientation = plant.orientationOverride ?: settings.orientation
         val manualHours = plant.sunHoursOverride ?: settings.manualSunHoursOverride
-        return estimate(weather, orientation, manualHours, isPlantSpecificLocation = hasOverride)
+        return estimate(weather, orientation, manualHours, isPlantSpecificLocation = hasOverride, latitude = settings.lastLat)
     }
 }

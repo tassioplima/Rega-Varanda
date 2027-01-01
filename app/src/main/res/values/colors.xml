@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#2E7D32</color>
+    <color name="ic_launcher_background">#1F5C33</color>
     <!-- Igual ao background do tema Compose, para a abertura não piscar em outra cor. -->
     <color name="window_background">#F1F6EA</color>
+    <color name="widget_background">#FCFEF8</color>
+    <color name="widget_text">#181D17</color>
+    <color name="widget_button">#1B6387</color>
+    <color name="widget_button_icon">#FFFFFF</color>
 </resources>

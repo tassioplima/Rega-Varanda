@@ -270,7 +270,7 @@ fun WateringCard(state: PlantCareState, onWater: () -> Unit, onUndo: () -> Unit)
     val due = pwp.status.isDueNow
     SectionCard(title = "Rega") {
         WateringStatusPill(pwp)
-        SupportingText(pwp.plan.reason)
+        SupportingText(pwp.status.hold?.explanation ?: pwp.plan.reason)
         pwp.overwateringWarning?.let { SupportingText(it, color = MaterialTheme.colorScheme.error) }
         WateringHistory(state)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -351,6 +351,7 @@ private fun AboutCard(plant: PlantEntity) {
         plant.aiWateringIntervalDays?.let {
             Text("Rega recomendada para a espécie: ${WateringScheduler.everyDays(it)}", style = MaterialTheme.typography.bodyMedium)
         }
+        plant.place?.let { Text("Fica em: $it", style = MaterialTheme.typography.bodyMedium) }
         SupportingText(plant.category.careTip)
         if (plant.notes.isNotBlank()) Text("📝 ${plant.notes}", style = MaterialTheme.typography.bodyMedium)
     }
@@ -390,8 +391,10 @@ private fun MoistureCard(plant: PlantEntity, onRecordMoisture: (Int) -> Unit) {
                 ButtonLabel(Icons.Filled.Science, "Registrar leitura")
             }
 
-            val feedback = remember(plant.soilMoistureLevel, plant.soilMoistureReadingAt) {
+            val feedback = remember(plant.soilMoistureLevel, plant.soilMoistureReadingAt, plant.lastWateredAt) {
+                // Depois de uma rega a leitura antiga não diz mais nada sobre a terra.
                 WateringScheduler.moistureFeedback(plant, System.currentTimeMillis())
+                    ?.takeIf { (plant.soilMoistureReadingAt ?: 0L) > (plant.lastWateredAt ?: 0L) }
             }
             feedback?.let {
                 Text(
@@ -400,8 +403,8 @@ private fun MoistureCard(plant: PlantEntity, onRecordMoisture: (Int) -> Unit) {
                     color = if (it.suggestsWatering) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
             } ?: Text(
-                "Ainda não há leitura registrada. Ajuste o medidor de umidade no solo, mova o controle " +
-                    "acima até o valor que ele mostrar e toque em Registrar.",
+                "Espete o medidor na terra, mova o controle até o valor que ele mostrar e registre. " +
+                    "O app adianta ou adia a rega conforme a leitura.",
                 style = MaterialTheme.typography.bodySmall
             )
         }

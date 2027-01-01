@@ -5,7 +5,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.di.ServiceLocator
-import com.tassiolima.regavaranda.domain.PlantPlanner
+import com.tassiolima.regavaranda.domain.PlanLoader
+import com.tassiolima.regavaranda.domain.WeatherAlert
+import com.tassiolima.regavaranda.util.DateUtils
+import com.tassiolima.regavaranda.widget.WateringWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.io.IOException
@@ -35,10 +38,7 @@ class WateringReminderWorker(
                 weatherRepo.cachedToday() ?: WeatherSnapshot.NEUTRAL
             }
             plantRepo.recordRain(weather, now)
-            val plants = plantRepo.observePlants().first()
-            val wateringLog = plantRepo.observeWateringLog().first()
-
-            val plans = PlantPlanner.buildPlans(plants, weather, settings, wateringLog, now)
+            val plans = PlanLoader.load(applicationContext, now, weather)
             val onlyDoubleWatering = inputData.getBoolean(KEY_ONLY_DOUBLE_WATERING, false)
             val due = plans.filter { it.status.isDueNow && (!onlyDoubleWatering || it.plan.timesPerDay >= 2) }
 
@@ -48,6 +48,12 @@ class WateringReminderWorker(
             if (due.isNotEmpty()) {
                 NotificationHelper.showWateringDue(applicationContext, normalPlants, doubleWateringPlants)
             }
+            if (!onlyDoubleWatering && plans.isNotEmpty()) {
+                WeatherAlert.tomorrow(weather, DateUtils.epochDayOf(now))?.let {
+                    NotificationHelper.showWeatherAlert(applicationContext, it)
+                }
+            }
+            WateringWidget.refresh(applicationContext)
             Result.success()
         } catch (e: CancellationException) {
             throw e

@@ -21,13 +21,16 @@ clima do dia, e dá dicas diárias de cuidado.
 4. **Cálculo de rega**: combinando o sol estimado com a temperatura e chance de chuva
    do dia, o app decide se a planta precisa de rega 1x, 2x (dias muito quentes e
    ensolarados) ou se pode esticar o intervalo (previsão de chuva). Plantas marcadas como
-   "Pega chuva" contam a chuva de verdade como rega. Sem previsão (sem rede ou
+   "Pega chuva" contam a chuva de verdade como rega e, no dia da rega, esperam se vier
+   chuva forte amanhã. A leitura do medidor de umidade também vale: terra úmida adia a
+   rega e terra seca adianta. Sem previsão (sem rede ou
    localização), vale o intervalo-base de cada planta.
-5. **Dicas diárias**: um card com recomendações do dia (calor extremo, UV alto,
+5. **Dicas diárias**: um card com recomendações do dia (calor extremo, UV alto, geada ou
+   calor forte nos próximos dias,
    necessidade de adubação, dica de cuidado da planta).
 6. **Lembretes**: notificações automáticas (via WorkManager) checam 2x por dia
-   (manhã e fim de tarde) se alguma planta está precisando de rega — e o texto muda
-   quando o sol está forte e é preciso regar de novo no mesmo dia.
+   se alguma planta está precisando de rega, nos horários escolhidos em Ajustes (7h e 18h
+   por padrão). O botão "Reguei" da notificação registra a rega sem abrir o app.
 7. **Fotos e evolução**: na tela de cada planta você tira fotos (câmera do celular)
    que ficam guardadas num histórico. Cada foto é analisada pela IA de visão escolhida
    (Anthropic Claude ou Google Gemini), que sugere um estado de saúde (Saudável/
@@ -43,6 +46,15 @@ clima do dia, e dá dicas diárias de cuidado.
 10. **Local por planta**: ao criar/editar uma planta você pode marcar que ela está em
     um local diferente (ex.: fundos da casa) e escolher uma orientação/estimativa de
     sol específica para ela. Sem isso, a planta usa a orientação padrão da varanda.
+    O cálculo considera o hemisfério: no sul, a fachada ensolarada é a norte.
+11. **Lugares**: cada planta pode ter um lugar (Varanda, Sala, Quintal...). O Início filtra
+    por lugar e registra a rega de todas as que estão na lista com um toque.
+12. **Modo viagem**: escolha as datas e envie a lista de regas, dia a dia, para quem vai
+    cuidar das plantas.
+13. **Widget**: mostra na tela inicial do celular o que precisa de água, com um botão de
+    rega por planta.
+14. **Backup automático**: uma vez por semana, numa pasta à sua escolha, guardando os
+    4 mais recentes. Também dá para exportar e importar à mão.
 
 ## Configurando a análise de fotos por IA
 
@@ -96,12 +108,6 @@ secrets em *Settings > Secrets and variables > Actions*:
 - `SIGNING_PASSWORD`: a senha da chave.
 
 Guarde uma cópia da chave: sem ela, não dá mais para atualizar o app já instalado.
-
-## Possíveis próximos passos
-
-- Ícone do app é um placeholder simples (vetor de folha); pode ser substituído por uma
-  arte final.
-- Ajuste dos fatores de orientação/sol para o hemisfério sul, caso necessário.
 
 ## Fontes
 

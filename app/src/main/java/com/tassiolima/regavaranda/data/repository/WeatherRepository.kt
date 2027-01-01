@@ -2,9 +2,11 @@ package com.tassiolima.regavaranda.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.tassiolima.regavaranda.data.remote.DayForecast
 import com.tassiolima.regavaranda.data.remote.OpenMeteoClient
 import com.tassiolima.regavaranda.data.remote.WeatherSnapshot
 import com.tassiolima.regavaranda.util.DateUtils
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 
@@ -71,6 +73,15 @@ class WeatherRepository(
         put("sunshineFraction", s.sunshineFraction)
         put("rainLast24hMm", s.rainLast24hMm)
         put("lastRainAtMillis", s.lastRainAtMillis ?: JSONObject.NULL)
+        put("days", JSONArray(s.days.map { day ->
+            JSONObject().apply {
+                put("epochDay", day.epochDay)
+                put("max", day.maxTempC)
+                put("min", day.minTempC)
+                put("probability", day.precipitationProbability)
+                put("mm", day.precipitationMm)
+            }
+        }))
     }
 
     private fun fromJson(json: JSONObject) = WeatherSnapshot(
@@ -81,7 +92,19 @@ class WeatherRepository(
         daylightHours = json.getDouble("daylightHours"),
         sunshineFraction = json.getDouble("sunshineFraction"),
         rainLast24hMm = json.optDouble("rainLast24hMm", 0.0),
-        lastRainAtMillis = if (json.isNull("lastRainAtMillis")) null else json.optLong("lastRainAtMillis")
+        lastRainAtMillis = if (json.isNull("lastRainAtMillis")) null else json.optLong("lastRainAtMillis"),
+        days = json.optJSONArray("days")?.let { array ->
+            (0 until array.length()).map { i ->
+                val day = array.getJSONObject(i)
+                DayForecast(
+                    epochDay = day.getLong("epochDay"),
+                    maxTempC = day.getDouble("max"),
+                    minTempC = day.getDouble("min"),
+                    precipitationProbability = day.getInt("probability"),
+                    precipitationMm = day.getDouble("mm")
+                )
+            }
+        }.orEmpty()
     )
 
     companion object {

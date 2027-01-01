@@ -13,12 +13,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.tassiolima.regavaranda.MainActivity
 import com.tassiolima.regavaranda.R
+import com.tassiolima.regavaranda.domain.WeatherAlert
 
 object NotificationHelper {
     private const val CHANNEL_ID = "watering_reminders"
-    private const val NOTIFICATION_ID = 1001
+    const val NOTIFICATION_ID = 1001
     private const val WEEKLY_CHANNEL_ID = "weekly_summary"
     private const val WEEKLY_NOTIFICATION_ID = 1002
+    private const val ALERT_CHANNEL_ID = "weather_alerts"
+    private const val ALERT_NOTIFICATION_ID = 1003
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -82,16 +85,48 @@ object NotificationHelper {
         val targetPlantId = allDue.singleOrNull()?.first
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(contentIntent(context, targetPlantId, NOTIFICATION_ID))
+            .addAction(
+                R.drawable.ic_notification,
+                if (allDue.size == 1) "Reguei" else "Reguei todas",
+                WateredActionReceiver.pendingIntent(
+                    context,
+                    allDue.map { it.first }.toLongArray(),
+                    requestCode = NOTIFICATION_ID,
+                    fromNotification = true
+                )
+            )
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+    }
+
+    fun showWeatherAlert(context: Context, alert: WeatherAlert) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+            NotificationChannel(ALERT_CHANNEL_ID, "Alertas de clima", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Calor forte ou risco de geada no dia seguinte"
+            }
+        )
+        val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(alert.title)
+            .setContentText(alert.message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent(context, plantId = null, requestCode = ALERT_NOTIFICATION_ID))
+            .build()
+        NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, notification)
     }
 
     fun ensureWeeklyChannel(context: Context) {
@@ -120,7 +155,7 @@ object NotificationHelper {
         ensureWeeklyChannel(context)
 
         val notification = NotificationCompat.Builder(context, WEEKLY_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
